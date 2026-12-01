@@ -3,7 +3,26 @@
  * 시트 "관리자" 탭의 "권한" 칸을 직접 고쳐도 된다 (다음 로그인부터 반영).
  */
 const USER_ROLES = ["관리자", "정산담당자", "실무담당자"];
-const usersState = { list: null, msg: "" };
+const usersState = { list: null, msg: "", drive: null };
+
+// 구글 드라이브 용량 바 (정산서 PDF를 저장하면 서버가 갱신, gas/Code.gs driveUsage_)
+const fmtBytes = b => { const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0; b = Number(b) || 0; while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; } return (i ? b.toFixed(b < 10 ? 2 : 1) : b) + " " + u[i]; };
+function driveUsageHtml(d) {
+  if (!d) return `<div class="drive-usage-head"><span>구글 드라이브 용량</span><span class="perf-sub">불러오는 중...</span></div><div class="drive-bar"><span style="width:0"></span></div>`;
+  if (d.error) return `<div class="drive-usage-head"><span>구글 드라이브 용량</span><span class="perf-sub">${uEsc(d.error)}</span></div>`;
+  const unlimited = !(d.limit > 0), pct = unlimited ? 0 : Math.min(100, d.used / d.limit * 100);
+  const lvl = pct >= 90 ? " bad" : pct >= 75 ? " warn" : "";
+  return `<div class="drive-usage-head"><span>구글 드라이브 용량</span>
+      <span><b>${unlimited ? "무제한" : pct.toFixed(1) + "%"}</b> · ${fmtBytes(d.used)}${unlimited ? "" : " / " + fmtBytes(d.limit)}${d.at ? ` <span class="perf-sub">(${uEsc(d.at)} 기준)</span>` : ""}</span></div>
+    <div class="drive-bar${lvl}"><span style="width:${pct.toFixed(2)}%"></span></div>`;
+}
+async function loadDriveUsage() {
+  const r = await gasCall("driveUsage", {});
+  usersState.drive = r.ok ? r.data : { error: /unknown action/.test(r.error) ? "Apps Script를 새 버전으로 재배포하면 표시됩니다." : r.error };
+  const el = document.getElementById("driveUsage"); if (el) el.innerHTML = driveUsageHtml(usersState.drive);
+}
+// 정산서가 드라이브에 저장되면 다시 읽는다
+if (typeof Drive !== "undefined") Drive.onStatus(s => { if (s.state === "done" && typeof can === "function" && can("admin")) loadDriveUsage(); });
 const uEsc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 async function usersCall(action, body) {
@@ -20,6 +39,7 @@ async function renderUsersPage(keep) {
   const roleSel = (u) => `<select class="u-role" data-id="${uEsc(u.id)}"${u.master ? " disabled" : ""}>
       <option value=""${!u.role ? " selected" : ""}>조회 (권한 없음)</option>${USER_ROLES.map(r => `<option${u.role === r ? " selected" : ""}>${r}</option>`).join("")}</select>`;
   host.innerHTML = `
+    <div class="card drive-usage" id="driveUsage">${driveUsageHtml(usersState.drive)}</div>
     <div class="card">
       <h2>계정 · 권한</h2>
       ${usersState.msg ? `<div class="notice ${usersState.msg.startsWith("⚠") ? "bad" : "warn"}">${uEsc(usersState.msg)}</div>` : ""}
@@ -49,6 +69,7 @@ async function renderUsersPage(keep) {
       </div>
       <div class="row" style="margin-top:10px"><button class="btn accent" id="nuAdd">계정 추가</button></div>
     </div>`;
+  if (!usersState.drive) loadDriveUsage();
   const val = (cls, id) => { const el = host.querySelector(`.${cls}[data-id="${CSS.escape(id)}"]`); return el ? el.value : undefined; };
   host.querySelectorAll(".u-save").forEach(b => b.onclick = async () => {
     const id = b.dataset.id;

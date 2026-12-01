@@ -515,6 +515,12 @@ table.grid.dash-month th, table.grid.dash-month td, table.grid.dash-month td.num
 .page-ro{ display:inline-flex; margin-left:10px; padding:3px 10px; border-radius:999px; background:#F1F2F4; color:var(--sub); font-size:12px; font-weight:600; vertical-align:middle; }
 .page-head .page-title{ display:inline-block; }
 .users-table td{ vertical-align:middle; }
+.drive-usage{ padding:14px 22px; }
+.drive-usage-head{ display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; font-size:13px; margin-bottom:8px; }
+.drive-bar{ height:10px; background:#EDF0F4; border-radius:5px; overflow:hidden; }
+.drive-bar > span{ display:block; height:100%; background:var(--accent-2); border-radius:5px; transition:width .4s; }
+.drive-bar.warn > span{ background:var(--accent); }
+.drive-bar.bad > span{ background:var(--danger); }
 .users-table input, .users-table select{ min-width:0; width:100%; padding:5px 7px; font-size:12.5px; border:1px solid var(--line); border-radius:6px; }
 .users-table .u-actions{ white-space:nowrap; }
 .users-table .u-actions .btn{ padding:5px 10px; font-size:12px; margin:2px 0; }

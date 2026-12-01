@@ -159,6 +159,7 @@ function doPost(e) {
     if (action === "saveUser") { need_(s, "admin"); return jsonOut_({ ok: true, data: saveUser_(body, s) }); }
     if (action === "unlockUser") { need_(s, "admin"); return jsonOut_({ ok: true, data: unlockUser_(body) }); }
     if (action === "deleteUser") { need_(s, "admin"); return jsonOut_({ ok: true, data: deleteUser_(body, s) }); }
+    if (action === "driveUsage") { need_(s, "admin"); return jsonOut_({ ok: true, data: driveUsage_(false) }); }
     if (action === "kakaoUnlink") { need_(s, "admin"); return jsonOut_({ ok: true, data: kakaoUnlink_(body) }); }
     if (["saveAdjustments", "logPerformance", "savePdfs"].indexOf(action) >= 0) need_(s, "settle");
     if (["savePlant", "deletePlant", "saveCustomer", "deleteCustomer"].indexOf(action) >= 0) need_(s, "contract");
@@ -464,14 +465,24 @@ function savePdfs_(body) {
   const lock = pdfLock_();
   try {
     const root = driveRoot_(); rollDriveYears_(root);
-    return (body.files || []).map(f => {
+    const saved = (body.files || []).map(f => {
       const folder = ownerFolder_(kindFolder_(yearFolder_(root, f.year), f.kind), driveName_(f.owner));
       const name = driveName_(f.name).replace(/(\.pdf)?$/i, ".pdf");
       const old = folder.getFilesByName(name); while (old.hasNext()) old.next().setTrashed(true);
       const file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(f.base64), "application/pdf", name));
       return { name, url: file.getUrl() };
     });
+    try { driveUsage_(true); } catch (e) { /* 용량 갱신 실패는 저장에 영향 없음 */ }
+    return saved;
   } finally { lock.releaseLock(); }
+}
+// 구글 드라이브 용량 (바이트). 정산서 PDF를 저장할 때마다 갱신해 두고, 권한관리 화면은 저장된 값을 읽는다 (없으면 그때 계산)
+function driveUsage_(refresh) {
+  const props = PropertiesService.getScriptProperties(), cached = props.getProperty("DRIVE_USAGE");
+  if (cached && !refresh) return JSON.parse(cached);
+  const u = { used: DriveApp.getStorageUsed(), limit: DriveApp.getStorageLimit(), at: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm") };
+  props.setProperty("DRIVE_USAGE", JSON.stringify(u));
+  return u;
 }
 // 편집기에서 최초 1회 실행: 드라이브 권한 승인 + 폴더 만들기
 function setupDrive() {
