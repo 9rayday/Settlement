@@ -543,6 +543,7 @@ function saveStoreMany_(items) {
   const keysOf = sh => { const last = sh ? sh.getLastRow() : 0; return last < 2 ? [] : sh.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0])); };
   const main = getSheet_(SHEET_STORE), mainKeys = keysOf(main);
   let arch, archKeys = null;
+  const added = [];
   keys.forEach(key => {
     const v = byKey[key];
     let i = mainKeys.indexOf(key);
@@ -550,8 +551,13 @@ function saveStoreMany_(items) {
     if (!archKeys) { arch = storeArchiveSheet_(false); archKeys = keysOf(arch); }
     i = archKeys.indexOf(key);
     if (i >= 0) { arch.getRange(i + 2, 1, 1, 3).setValues([v]); return; }
-    main.appendRow(v); // 동시에 저장해도 행이 겹치지 않게 appendRow
+    added.push(v);
   });
+  if (added.length === 1) main.appendRow(added[0]); // 동시에 저장해도 행이 겹치지 않게 appendRow
+  else if (added.length) { // 여러 행(발전소별 칸 등)은 잠그고 한 번에
+    const lock = scriptLock_(20000);
+    try { main.getRange(main.getLastRow() + 1, 1, added.length, 3).setValues(added); } finally { lock.releaseLock(); }
+  }
   return { saved: true, count: keys.length };
 }
 // 편집기에서 수동 실행(1년에 한 번 정도): 작년 1월보다 오래된 정산 데이터를 "앱데이터_보관" 시트로 옮긴다

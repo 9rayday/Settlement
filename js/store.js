@@ -44,11 +44,30 @@ const Store = (function () {
     Object.keys(remote).forEach(k => { data[k] = remote[k]; }); writeLocal(); loadedFrom = from;
     return true;
   }
+  // 발전사업자 정산(genpay:YYYYMM)은 발전소별로 칸을 나눠 저장한다 (시트 한 칸 5만자 제한 → 발전소 수 제한 없음)
+  //   genpay:YYYYMM          = { site, savedAt, …, parts: [발전소명…] }  (plants 없이)
+  //   genpay:YYYYMM#<발전소>  = 그 발전소 기록
+  // 읽을 때는 예전처럼 { plants: {…} } 로 합쳐 준다. 예전 한 칸 형식도 그대로 읽고, 다음 저장 때 나눈 형식으로 바뀐다.
+  const SPLIT_RE = /^genpay:\d{6}$/, PART_RE = /^genpay:\d{6}#/;
+  const partKey = (key, plant) => key + "#" + plant;
+  function expand(key, value) { // → [[key, JSON문자열], …]
+    if (!SPLIT_RE.test(key) || !value || typeof value !== "object" || !value.plants) return [[key, JSON.stringify(value)]];
+    const names = Object.keys(value.plants), meta = Object.assign({}, value, { parts: names });
+    delete meta.plants;
+    return [[key, JSON.stringify(meta)]].concat(names.map(n => [partKey(key, n), JSON.stringify(value.plants[n])]));
+  }
   function get(key, fallback) {
     if (!(key in data)) return fallback;
-    try { return JSON.parse(data[key]); } catch (e) { return fallback; }
+    let v;
+    try { v = JSON.parse(data[key]); } catch (e) { return fallback; }
+    if (SPLIT_RE.test(key) && v && Array.isArray(v.parts)) {
+      const plants = {};
+      v.parts.forEach(n => { const k = partKey(key, n); if (k in data) try { plants[n] = JSON.parse(data[k]); } catch (e) { /* 깨진 칸은 건너뜀 */ } });
+      v = Object.assign({}, v, { plants }); delete v.parts;
+    }
+    return v;
   }
-  function keys(prefix) { return Object.keys(data).filter(k => k.indexOf(prefix) === 0).sort(); }
+  function keys(prefix) { return Object.keys(data).filter(k => k.indexOf(prefix) === 0 && !PART_RE.test(k)).sort(); }
   // 키별 쓰기 권한 (서버 gas/Code.gs storePerm_ 과 같게)
   function permOf(key) {
     if (/^(netrate:|touver:|holidays|market:|rates:|recw$|reccfg$|smp:)/.test(key)) return "rates";
@@ -59,6 +78,7 @@ const Store = (function () {
   async function set(key, value) {
     const p = permOf(key);
     if (typeof requirePerm === "function" && p && !requirePerm(p)) return "denied";
+    if (SPLIT_RE.test(key)) return setMany([[key, value]]);
     data[key] = JSON.stringify(value);
     // 시트 한 칸 5만자 제한: 정산서 보관함용 재료(snap)가 크면 시간대 그래프 → 재료 전체 순으로 덜어낸다
     if (data[key].length > 48000 && value && value.snap) {
@@ -75,9 +95,13 @@ const Store = (function () {
     pairs = (pairs || []).filter(p => p && p[0]);
     if (!pairs.length) return "remote";
     for (const [key] of pairs) { const p = permOf(key); if (typeof requirePerm === "function" && p && !requirePerm(p)) return "denied"; }
-    pairs.forEach(([key, value]) => { data[key] = JSON.stringify(value); });
+    const changed = new Set();
+    pairs.forEach(([key, value]) => expand(key, value).forEach(([k, v]) => {
+      if (k !== key && data[k] === v) return; // 바뀌지 않은 발전소 칸은 다시 보내지 않음
+      data[k] = v; changed.add(k);
+    }));
     writeLocal();
-    const items = [...new Set(pairs.map(p => p[0]))].map(key => ({ key, value: data[key] }));
+    const items = [...changed].map(key => ({ key, value: data[key] }));
     const r = await gasPost("saveStoreMany", { items });
     return r ? "remote" : "local";
   }
