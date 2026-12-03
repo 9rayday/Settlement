@@ -70,7 +70,13 @@ async function onKpxFile(file) {
 async function onAmiFile(file) {
   const st = $("amiStatus");
   try {
-    const ami = Parsers.parseAmiHtml(await readFileAsText(file));
+    const buf = await file.arrayBuffer(), b = new Uint8Array(buf.slice(0, 4));
+    const isExcel = (b[0] === 0x50 && b[1] === 0x4B) || (b[0] === 0xD0 && b[1] === 0xCF && b[2] === 0x11 && b[3] === 0xE0); // .xlsx(zip) · 엑셀 .xls
+    let ami;
+    if (isExcel) { // 엑셀에서 값을 고쳐 통합 문서로 저장한 파일
+      const wb = XLSX.read(buf, { type: "array", cellDates: true });
+      ami = Parsers.parseAmiRows(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: "" }));
+    } else ami = Parsers.parseAmiHtml(await readFileAsText(file));
     if (!ami.dates.length) throw new Error(ami.warnings[0] || "읽을 수 있는 데이터가 없습니다.");
     billState.ami = ami; billState.amiName = file.name; billState.result = null;
     st.textContent = `${file.name} — ${ami.dates.length}일 (${ami.dates[0]} ~ ${ami.dates[ami.dates.length - 1]})`; st.className = "status ok";

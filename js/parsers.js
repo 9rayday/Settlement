@@ -43,9 +43,22 @@
    * 반환: { usage: {YYYY-MM-DD: [24]}, dates:[...], warnings:[] }
    */
   P.parseAmiHtml = function (text) {
+    // 엑셀에서 열어 그냥 저장(웹 페이지 형식)하면 숫자는 옆의 "○○.files" 폴더로 빠지고 이 파일엔 틀만 남는다
+    if (/<frameset|c_rgszSh|\.files\/sheet\d+\.htm/i.test(text) && !/<t[dh][^>]*>\s*\d{4}[.\-/]\d{2}[.\-/]\d{2}\s*<\/t[dh]>/i.test(text))
+      return { usage: {}, dates: [], warnings: ["엑셀에서 '웹 페이지' 형식으로 다시 저장된 파일이라 사용량 숫자가 들어 있지 않습니다. 엑셀에서 [다른 이름으로 저장 → Excel 통합 문서(.xlsx)]로 저장해 올리거나 한전 원본 파일을 올려주세요."] };
     const body = text.slice(Math.max(0, text.indexOf("</colgroup>")));
     const cells = (body.match(/<t[dh][^>]*>[\s\S]*?<\/t[dh]>/gi) || [])
       .map(c => c.replace(/<[^>]+>|&nbsp;/gi, " ").replace(/\s+/g, " ").trim());
+    return P.parseAmiCells(cells);
+  };
+  // 엑셀(.xlsx/.xls)로 저장한 사용량 파일: rows = 시트의 행 배열 (SheetJS sheet_to_json header:1, cellDates)
+  P.parseAmiRows = function (rows) {
+    const pad = n => String(n).padStart(2, "0");
+    const cell = v => v instanceof Date ? `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}` : v == null ? "" : String(v).trim();
+    return P.parseAmiCells([].concat(...(rows || []).map(r => (r || []).map(cell))));
+  };
+  // 칸 목록(왼쪽→오른쪽, 위→아래): 날짜 칸 다음 96칸 = 15분 값, 그다음 = 합계
+  P.parseAmiCells = function (cells) {
     const usage = {}, warnings = [];
     for (let i = 0; i < cells.length; i++) {
       const m = /^(\d{4})[.\-/](\d{2})[.\-/](\d{2})$/.exec(cells[i]);
