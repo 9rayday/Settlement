@@ -1,8 +1,8 @@
 /* ============ 초과발전량 REC 관리 (#page-rec) ============
  * 초과발전량(MWh) × REC 가중치 → REC 환산(6자리 절사). 정수 REC에 속한 초과발전량만 정산, 소수 REC는 다음 정산으로 이월.
  *   매매금액 = 계약가(원/MWh) × 정산 MWh − Σ(MWh × 시간별 SMP × 1000),  REC 단가 = 매매금액 / REC 수량
- *   계약가 = 그룹 REC 기준단가(그룹화에서 설정, 없으면 발전사업자 계약단가) × 1000, REC 가중치 = 발전소 등록값
- *   용역 수수료 = 정산 MWh × (전기사용자 계약단가 − 발전사업자 단가) × 1000 — 매매금액과 별도로 전기사용자에게 청구, 합계에서 한 번 반올림
+ *   계약가 = 발전소 계약의 REC 단가(그룹화 계약 표에서 설정, 없으면 발전사업자 계약단가) × 1000, REC 가중치 = 발전소 등록값
+ *   용역 수수료 = 정산 MWh × (그 계약의 전기사용자 계약단가 − REC 단가) × 1000 — 매매금액과 별도로 전기사용자에게 청구, 합계에서 한 번 반올림
  *   부가세 = 매매금액 합계 × 10%, 수수료 × 10% (각각 반올림)
  *   (전기사용자 부담 = 매매금액 + 용역 수수료 = 전기사용자 계약단가 기준)
  * 초과발전량은 전기사용자 오차정산서를 발행할 때 계산한 시간별 값(recx:YYYYMM:신청번호)을 쓴다. 시간별 SMP는 업로드.
@@ -179,15 +179,24 @@ function recBaseContract(app) {
   const c = recCustomer(app);
   return c && Number(c.unitPrice) > 0 ? { price: Math.round(Number(c.unitPrice) * 1000), from: "전기사용자 계약단가" } : { price: 0, from: "미등록" };
 }
-// 그룹 REC 기준단가 (원/kWh, 그룹화 화면에서 설정) → 그룹 발전소 전체에 적용
-const recGroupPrice = app => { const v = app ? Store.get("recgrp:" + app, null) : null; return v && Number(v.genPrice) > 0 ? Number(v.genPrice) : null; };
-// 발전소별: 가중치 · 계약가 · 수수료 단가(= 전기사용자 계약단가 − 발전사업자 단가, 원/kWh)
+// 계약별 REC 단가 (원/kWh, 그룹화 화면 계약 표에서 설정): recgrp:<신청번호> = { byContract: { 계약ID: 단가 } }
+const recContractPrices = app => { const v = app ? Store.get("recgrp:" + app, null) : null; return (v && v.byContract) || {}; };
+// 발전소가 매핑된 계약 (계약ID, 그 계약의 전기사용자 계약단가)
+function recPlantContract(name, app) {
+  if (typeof Registry === "undefined" || !Registry.plantContract) return null;
+  const id = Registry.plantContract(Registry.plantKeyFor ? Registry.plantKeyFor(name, app) : name), c = id ? Registry.customerByKey(id) : null;
+  return id ? { id, unitPrice: c && Number(c["계약단가"]) > 0 ? Number(c["계약단가"]) : null } : null;
+}
+// 발전소별: 가중치 · 계약가 · 수수료 단가(= 그 계약의 전기사용자 계약단가 − REC 단가, 원/kWh)
+//   REC 단가 = 발전소 계약의 REC 단가(그룹화) → 없으면 발전사업자 계약단가
 function recPlantCfg(name, app) {
-  const w = recW()[REC.norm(name)] || {}, m = recMaster(name, app), base = recBaseContract(app), gp = recGroupPrice(app);
+  const w = recW()[REC.norm(name)] || {}, m = recMaster(name, app), base = recBaseContract(app), pc = recPlantContract(name, app);
+  const cp = pc ? recContractPrices(app)[pc.id] : null, recP = Number(cp) > 0 ? Number(cp) : null;
   const regW = m && Number(m["REC가중치"]) > 0 ? Number(m["REC가중치"]) : null;
-  const genUnit = gp != null ? gp : (m && Number(m["계약단가"]) > 0 ? Number(m["계약단가"]) : null);
-  const feeRate = genUnit != null && base.price > 0 ? Math.round((base.price / 1000 - genUnit) * 10000) / 10000 : null;
-  return { weight: regW || (Number(w.weight) > 0 ? Number(w.weight) : null), weightReg: !!regW, price: genUnit != null ? Math.round(genUnit * 1000) : base.price, genUnit, feeRate, groupPrice: gp != null };
+  const genUnit = recP != null ? recP : (m && Number(m["계약단가"]) > 0 ? Number(m["계약단가"]) : null);
+  const custUnit = pc && pc.unitPrice ? pc.unitPrice : base.price / 1000;
+  const feeRate = genUnit != null && custUnit > 0 ? Math.round((custUnit - genUnit) * 10000) / 10000 : null;
+  return { weight: regW || (Number(w.weight) > 0 ? Number(w.weight) : null), weightReg: !!regW, price: genUnit != null ? Math.round(genUnit * 1000) : base.price, genUnit, feeRate, custUnit, contractId: pc ? pc.id : "", contractPrice: recP != null };
 }
 const recSmp = (ym, d, h) => { const s = Store.get(`smp:${ym}`, null); const v = s && s[d] ? s[d][h] : null; return v == null ? null : Math.round(Number(v) * 100); };
 function recSettlements(app) { return Store.keys(`recset:${app}:`).map(k => Object.assign({ key: k }, Store.get(k, {}))).filter(s => s.from).sort((a, b) => a.to.localeCompare(b.to)); }
@@ -220,12 +229,12 @@ function recCompute(app, from, to) {
     if (pc.feeRate == null && r.recQty) noGenUnit.push(e.name);
     rows.push(Object.assign({ name: e.name, pc, carryIn: carryIn.reduce((t, c) => t + c.recU, 0) }, r));
   });
-  if (noGenUnit.length) warn.push(`REC 기준단가(그룹화)·발전사업자 계약단가 없음 ${noGenUnit.length}곳 — 전기사용자 단가로 계산, 수수료 0원`);
+  if (noGenUnit.length) warn.push(`REC 단가(그룹화 계약별)·발전사업자 계약단가 없음 ${noGenUnit.length}곳 — 전기사용자 단가로 계산, 수수료 0원`);
   if (missingSmp.length) warn.push(`SMP 없는 시간 ${missingSmp.length}개 (${[...new Set(missingSmp)].slice(0, 3).join(", ")}…) — 0원으로 계산됨`);
   const ok = rows.filter(r => !r.err);
   const amount = ok.reduce((t, r) => t + r.amount, 0), fee = REC.halfUp(ok.reduce((t, r) => t + r.feeNum, 0), 1e7);
   const vat = { amount: REC.halfUp(amount, 10), fee: REC.halfUp(fee, 10) }; // 10%, 각각 반올림
-  return { app, from, to, rows, warn, prev, base: recBaseContract(app), groupPrice: recGroupPrice(app),
+  return { app, from, to, rows, warn, prev, base: recBaseContract(app), recPrices: recContractPrices(app),
     totals: { recQty: ok.reduce((t, r) => t + r.recQty, 0), amount, eligibleU: ok.reduce((t, r) => t + r.eligibleU, 0), carryRecU: ok.reduce((t, r) => t + r.carryRecU, 0) },
     fee, vat, billTotal: amount + fee + vat.amount + vat.fee, missingSmp: missingSmp.length };
 }
@@ -237,7 +246,7 @@ async function recConfirm() {
   const clears = recSettlements(R.app).filter(s => !(s.to < R.from || s.from > R.to)).map(s => [s.key, {}]); // 겹치는 기존 확정은 비운다
   const plants = {};
   R.rows.forEach(r => { plants[REC.norm(r.name)] = { name: r.name, weight: r.pc.weight, contract: r.pc.price, feeRate: r.pc.feeRate, recQty: r.recQty, eligibleU: r.eligibleU, smpSum: r.smpSum, amount: r.amount, fee: r.fee, recPrice: r.recPrice, recPerMwh: r.recPerMwh, carryRecU: r.carryRecU, carryInU: r.carryIn, carry: r.carry }; });
-  const where = await Store.setMany(clears.concat([[`recset:${R.app || "-"}:${R.from}-${R.to}`, { app: R.app, from: R.from, to: R.to, plants, totals: R.totals, fee: R.fee, vat: R.vat, billTotal: R.billTotal, groupPrice: R.groupPrice, contract: R.base.price, savedAt: new Date().toISOString() }]])); // 비우기 + 새 확정을 한 번에 (같은 키면 새 값)
+  const where = await Store.setMany(clears.concat([[`recset:${R.app || "-"}:${R.from}-${R.to}`, { app: R.app, from: R.from, to: R.to, plants, totals: R.totals, fee: R.fee, vat: R.vat, billTotal: R.billTotal, recPrices: R.recPrices, contract: R.base.price, savedAt: new Date().toISOString() }]])); // 비우기 + 새 확정을 한 번에 (같은 키면 새 값)
   if (where !== "denied") { recState.msg = `${recCustName(R.app)} ${ymLab(R.from)}~${ymLab(R.to)} 확정`; renderRecPage(); }
 }
 
@@ -284,7 +293,7 @@ function renderRecPage() {
     <div class="card">
       <div class="rec-top">
         <label>전기사용자</label><select id="recApp">${apps.map(a => `<option value="${rEscR(a)}"${a === app ? " selected" : ""}>${rEscR(recCustName(a))}${a ? " · " + rEscR(a) : ""}</option>`).join("") || "<option value=''>-</option>"}</select>
-        <span class="rec-base">전기사용자 계약단가 <b>${base.price ? base.price / 1000 : "미등록"}</b> 원/kWh · REC 기준단가 <b>${recGroupPrice(app) != null ? recGroupPrice(app) : "발전소별"}</b></span>
+        <span class="rec-base">전기사용자 계약단가 <b>${base.price ? base.price / 1000 : "미등록"}</b> 원/kWh</span>
         <label>기간</label><select id="recFrom">${ymOpts(recState.from)}</select><span>~</span><select id="recTo">${ymOpts(recState.to)}</select>
         <button class="btn accent" id="recCalc">정산 계산</button>
       </div>
@@ -294,7 +303,7 @@ function renderRecPage() {
           const exU = Object.keys(e.months).filter(m => !recState.from || (m >= recState.from && m <= recState.to)).reduce((t, m) => t + e.months[m].reduce((a, r) => a + r[2], 0), 0);
           return `<tr><td>${rEscR(e.name)}</td>
             <td>${pc.weightReg ? `<span class="num-t">${pc.weight}</span>` : `<input type="number" step="0.001" class="rec-w" data-n="${n}" value="${w.weight || ""}"${pc.weight ? "" : ' style="border-color:#E3A09A"'}>`}</td>
-            <td class="num">${pc.genUnit == null ? '<span class="tag bad">REC 기준단가 미설정</span>' : pc.price.toLocaleString() + (pc.groupPrice ? ' <span class="tag">그룹</span>' : "")}</td>
+            <td class="num">${pc.genUnit == null ? '<span class="tag bad">REC 단가 미설정</span>' : pc.price.toLocaleString() + (pc.contractPrice ? ` <span class="tag">${rEscR(pc.contractId)}</span>` : "")}</td>
             <td class="num">${pc.feeRate == null ? "-" : pc.feeRate}</td>
             <td class="num">${recFmt(exU)}</td></tr>`; }).join("")
           : `<tr><td colspan="5" class="empty">초과발전량 없음</td></tr>`}</table></div>
