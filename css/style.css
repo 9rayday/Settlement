@@ -213,7 +213,7 @@ button.btn.secondary.danger{ color:var(--danger); border-color:var(--danger); }
 @media print{ .notice, #billActions{ display:none !important; } #tab4{ display:none !important; } }
 
 /* ===== 사이드 메뉴 레이아웃 (js/nav.js) ===== */
-:root{ --side-bg:#26292E; --side-line:#363A41; --side-text:#B9BFC8; --side-dim:#868D97; --side-hover:#30343A; --side-w:248px; }
+:root{ --side-bg:#4A4A4A; --side-line:#5E5E5E; --side-text:#DCDCDC; --side-dim:#B4B4B4; --side-hover:#555555; --side-w:248px; }
 .layout{ display:grid; grid-template-columns:var(--side-w) minmax(0, 1fr); min-height:calc(100vh - 72px); } /* 사이드 메뉴 고정 폭 (화면 전체가 자동 배율로 함께 커지고 줄어듦) */
 .sidebar{ background:var(--side-bg); color:var(--side-text); position:sticky; top:0; align-self:start; height:100vh; overflow-y:auto; padding-bottom:24px;
   scrollbar-width:none; } /* 스크롤바는 숨김 (메뉴가 길어도 폭·모양이 그대로, 휠로 스크롤은 됨) */
@@ -221,14 +221,14 @@ button.btn.secondary.danger{ color:var(--danger); border-color:var(--danger); }
 html{ scrollbar-gutter:stable; } /* 화면이 짧고 길어도 전체가 좌우로 움직이지 않게 */
 .side-toggle{ display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid var(--side-line); }
 .side-toggle button{ background:none; border:none; border-bottom:2px solid transparent; color:var(--side-dim); font:inherit; font-size:13.5px; font-weight:600; padding:15px 0 13px; cursor:pointer; }
-.side-toggle button.active{ color:#fff; border-bottom-color:var(--accent); background:#2D3036; }
+.side-toggle button.active{ color:#fff; background:#5A5A5A; }
 .side-menu{ padding:8px 0; }
 .side-menu svg{ width:17px; height:17px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
 .side-section{ display:flex; align-items:center; gap:10px; padding:14px 20px 6px; font-size:12.5px; font-weight:700; color:#fff; }
 .side-link, .side-folder-btn{ display:flex; align-items:center; gap:10px; width:100%; padding:11px 20px; color:var(--side-text); text-decoration:none; font-size:13.5px; font-weight:600;
   background:none; border:none; border-left:3px solid transparent; font-family:inherit; text-align:left; cursor:pointer; box-sizing:border-box; }
 .side-link:hover, .side-folder-btn:hover{ background:var(--side-hover); color:#fff; }
-.side-link.active{ background:rgba(199,121,30,.16); color:#fff; border-left-color:var(--accent); }
+.side-link.active{ background:rgba(255,255,255,.14); color:#fff; }
 .side-link.sub{ padding-left:47px; font-weight:500; font-size:13px; position:relative; }
 .side-link.sub::before{ content:""; position:absolute; left:28px; top:0; bottom:0; border-left:1px solid var(--side-line); }
 .side-link.sub2{ padding-left:62px; font-weight:500; font-size:12.5px; position:relative; }
