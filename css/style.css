@@ -755,3 +755,7 @@ input, select, textarea, button{ max-width:100%; }
 .status.drive-tag.fail{ color:var(--danger); cursor:help; }
 /* 발전사업자 표: 페이지를 넘겨도 열 너비 고정 (내용 길이에 따라 열이 움직이지 않게) */
 table.reg-plant-table{ table-layout:fixed; width:100%; min-width:960px; }
+
+/* 화면 표(.grid)는 머리글·내용·숫자·입력칸 모두 가운데 정렬 (정산서 문서 표 .doc-table 은 제외) */
+table.grid th, table.grid td{ text-align:center !important; vertical-align:middle; }
+table.grid input, table.grid select, table.grid .num-t{ text-align:center !important; text-align-last:center; }
