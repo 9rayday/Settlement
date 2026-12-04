@@ -237,7 +237,8 @@ function fillProvisionalForm(app, month) {
 }
 
 /* ---------- REC 청구: 확정한 초과발전량 REC 정산(recset:)을 가정산서에 추가 ----------
- * 기본값 = 발생월(정산 기간 끝)이 정산월 2달 전인 정산. 다른 달 가정산서에 이미 넣은 정산은 목록에서 뺀다. */
+ * 기본값 = 초과발전량 REC 화면에서 이 달 가정산서로 청구 지정(billTo)한 정산, 지정이 없으면 발생월(정산 기간 끝)이 정산월 2달 전인 정산.
+ * 다른 달 가정산서에 이미 넣은 정산은 목록에서 빼고, 다른 달로 청구 지정한 정산은 기본으로 넣지 않는다. */
 const recBillLabel = s => `${s.from === s.to ? monthLabel(s.from) : monthLabel(s.from) + "~" + monthLabel(s.to)} 발생 · ${s.totals.recQty} REC · ${won(s.totals.amount)}${s.fee ? " + 수수료 " + won(s.fee) : ""}`;
 function recBillCandidates(app, month) {
   if (typeof recSettlements !== "function") return [];
@@ -246,8 +247,8 @@ function recBillCandidates(app, month) {
 function fillRecBill(app, month) {
   const cands = recBillCandidates(app, month), bill = Store.get(`bill:${month}:${app}`, null);
   const twoBefore = prevYm(prevYm(month));
-  billState.recPicked = bill && bill.recBilled ? bill.recBilled.filter(k => cands.some(s => s.key === k))
-    : cands.filter(s => s.to === twoBefore || s.billedIn === month).map(s => s.key);
+  billState.recPicked = bill && bill.recBilled ? bill.recBilled.filter(k => cands.some(s => s.key === k)).concat(cands.filter(s => s.billTo === month && !bill.recBilled.includes(s.key)).map(s => s.key)) // 발행 뒤 청구 지정한 정산도 포함
+    : cands.filter(s => s.billedIn === month || s.billTo === month || (!s.billTo && s.to === twoBefore)).map(s => s.key);
   const draw = () => {
     const sel = $("recBillSel"), rest = cands.filter(s => !billState.recPicked.includes(s.key));
     sel.innerHTML = rest.length ? rest.map(s => `<option value="${esc(s.key)}">${esc(recBillLabel(s))}</option>`).join("") : `<option value="">-</option>`;
@@ -458,15 +459,8 @@ function invoiceHtml(R) {
     row("공급가액 (전월 차액 반영 전)", won(inv.supplyBefore), "전력량요금 + 망이용요금 + 거래수수료" + (inv.recTotal ? " + REC 대금" : "") + (inv.recFee ? " + REC 용역 수수료" : "") + " + 확정 부가정산금 (과세)", "total"),
     row("전월 차액 (과세)", won(inv.prevDiff.taxable), `${prevM}월 직접PPA 전력거래대금 오차 정산서`),
     row("공급가액 (전월 차액 반영 후)", won(inv.supplyAfter), "공급가액 (전월 차액 반영 전) + 전월 차액 (과세)", "total"),
-    `<tr><td class="label" rowspan="${5 + (inv.recTotal ? 1 : 0) + (inv.recFee ? 1 : 0)}">항목별<br>부가세</td>${sub("전력량요금", won(inv.vat.energy), "전력량요금 × 10%")}</tr>`,
-    `<tr>${sub("망이용요금", won(inv.vat.network), "망이용요금 × 10%")}</tr>`,
-    `<tr>${sub("거래수수료", won(inv.vat.fee), "거래수수료 × 10%")}</tr>`,
-    ...(inv.recTotal ? [`<tr>${sub("REC 대금", won(inv.vat.rec), "REC 대금 × 10%")}</tr>`] : []),
-    ...(inv.recFee ? [`<tr>${sub("REC 수수료", won(inv.vat.recFee), "REC 용역 수수료 × 10%")}</tr>`] : []),
-    `<tr>${sub("부가정산금", won(inv.vat.surcharge), `${prevM}월 확정 부가정산금 (과세) × 10%`)}</tr>`,
-    `<tr>${sub("전월 차액", won(inv.vat.prevDiff), "전월 차액 (과세) × 10%")}</tr>`,
-    row("부가가치세 계", won(inv.vatTotal), "항목별 부가가치세 합계"),
-    row("세금계산서 계", won(inv.taxInvoice), "공급가액 (전월 차액 반영 후) + 부가가치세 계", "total")
+    row("부가가치세", won(inv.vatTotal), "공급가액 (전월 차액 반영 후) × 10%"),
+    row("세금계산서 계", won(inv.taxInvoice), "공급가액 (전월 차액 반영 후) + 부가가치세", "total")
   ];
   const exRows = [
     row(`${prevM}월 확정 부가정산금 (비과세)`, won(inv.confirmedSurcharge.exempt), `${prevM}월 직접PPA 전력거래대금 오차 정산서`),
@@ -864,7 +858,6 @@ function trueUpHtml(R) {
   const aNet = p => A && A.netByPlant && A.netByPlant[p] ? A.netByPlant[p].fee : (prov.netByPlant && prov.netByPlant[p] != null ? prov.netByPlant[p] : null);
   const cs = (A && A.confirmedSurcharge) || prov.confirmedSurcharge || { taxable: 0, exempt: 0 };
   const pd = (A && A.prevDiff) || prov.prevDiff || { taxable: 0, exempt: 0 };
-  const av = k => A && A.vat ? A.vat[k] : null;
   const paid = prov.paidAmount != null ? prov.paidAmount : aVal("grandTotal");
   const taxRows = [
     line("전력량요금", aVal("energy"), conf.energy, { note: `${conf.energyParts.length > 1 ? conf.energyParts.map(x => `${esc(x.id)} ${x.unitPrice}`).join(" / ") : c.unitPrice} 원/kWh` }),
@@ -874,19 +867,13 @@ function trueUpHtml(R) {
       return line(`<span class="plant">${esc(p)}</span>`, aNet(p), n.fee, { plant: true, note: `${n.type ? "유형 " + TYPE_MARK[n.type - 1] + " · " : ""}${n.supplyRounded.toLocaleString()} kWh${n.confirmed ? " · 한전 확정" : ""}` }); }),
     line("거래수수료", aVal("fee"), conf.fee),
     ...(conf.recTotal || (A && A.recTotal) ? [line("REC 대금", A ? A.recTotal || 0 : null, conf.recTotal, { note: (conf.recItems || []).map(x => esc(x.label) + " 발생").join(", ") })] : []),
+    ...(conf.recFee || (A && A.recFee) ? [line("REC 용역 수수료", A ? A.recFee || 0 : null, conf.recFee)] : []),
     line(`${prevM}월 확정 부가정산금 (과세)`, cs.taxable, conf.confirmedSurcharge.taxable),
     line("공급가액 (전월 차액 반영 전)", aVal("supplyBefore"), conf.supplyBefore, { cls: "total" }),
     line("전월 차액 (과세)", pd.taxable, conf.prevDiff.taxable),
     line("공급가액 (전월 차액 반영 후)", aVal("supplyAfter"), conf.supplyAfter, { cls: "total" }),
     ...(exT ? [exLine(`${exLabel} (과세)`, exT)] : []),
-    line("부가세 · 전력량요금", av("energy"), conf.vat.energy),
-    line("부가세 · 망이용요금", av("network"), conf.vat.network),
-    line("부가세 · 거래수수료", av("fee"), conf.vat.fee),
-    ...(conf.recTotal ? [line("부가세 · REC 대금", av("rec"), conf.vat.rec)] : []),
-    ...(conf.recFee ? [line("REC 용역 수수료", A ? A.recFee || 0 : null, conf.recFee), line("부가세 · REC 수수료", av("recFee"), conf.vat.recFee)] : []),
-    line("부가세 · 부가정산금", av("surcharge"), conf.vat.surcharge),
-    line("부가세 · 전월 차액", av("prevDiff"), conf.vat.prevDiff),
-    line("부가가치세 계", aVal("vatTotal"), conf.vatTotal),
+    line("부가가치세", aVal("vatTotal"), conf.vatTotal, { note: "공급가액 (전월 차액 반영 후) × 10%" }),
     line("세금계산서 계", aVal("taxInvoice"), conf.taxInvoice + exT, { cls: "total" })
   ];
   const exRows = [

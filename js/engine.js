@@ -224,7 +224,7 @@
       energy: E.round(energy * rates.vatRate), network: E.round(netTotal * rates.vatRate),
       fee: E.round(fee * rates.vatRate), rec: E.round(recTotal * rates.vatRate), recFee: E.round(recFee * rates.vatRate), surcharge: E.round(cs.taxable * rates.vatRate), prevDiff: E.round(pd.taxable * rates.vatRate)
     };
-    const vatTotal = vat.energy + vat.network + vat.fee + vat.rec + vat.recFee + vat.surcharge + vat.prevDiff;
+    const vatTotal = E.round(supplyAfter * rates.vatRate); // 엑셀 청구서와 같게: 공급가액(전월 차액 반영 후) × 10% 한 번 반올림 (vat 항목별 값은 참고)
     const taxInvoice = supplyAfter + vatTotal;
     const fund = E.floorTo((energy + netTotal + fee + expectedSurcharge) * rates.fundRate, -1);
     const penalty = (ctx.penalty && ctx.penalty.amount) || 0; // 계약 위약금 (청구서 차감 방식) — 비과세 차감

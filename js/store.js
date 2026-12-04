@@ -72,6 +72,7 @@ const Store = (function () {
   function permOf(key) {
     if (/^(netrate:|touver:|holidays|market:|rates:|recw$|reccfg$|smp:)/.test(key)) return "rates";
     if (/^(bill:|carry:|genpay:|recx:|recset:)/.test(key)) return "settle";
+    if (/^recgrp:/.test(key)) return "contract";
     return null;
   }
   // 반환: "remote" | "local" | "denied"

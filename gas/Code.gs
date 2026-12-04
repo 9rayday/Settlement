@@ -1032,6 +1032,7 @@ function storePerm_(key) {
   key = String(key || "");
   if (/^(netrate:|touver:|holidays|market:|rates:|recw$|reccfg$|smp:)/.test(key)) return "rates";
   if (/^(bill:|carry:|genpay:|recx:|recset:)/.test(key)) return "settle";
+  if (/^recgrp:/.test(key)) return "contract";
   return null; // 그 밖의 키는 쓰기 권한이 하나라도 있으면 허용
 }
 

@@ -207,6 +207,7 @@ table.reg-table tr.reg-row.active td{ background:#FFFAF3; }
 table.grid td.num{ text-align:right; font-variant-numeric:tabular-nums; }
 .tag{ display:inline-block; font-size:11px; padding:1px 6px; border-radius:4px; background:#EEF1F5; color:var(--sub); }
 .tag.bad{ background:#FDECEA; color:var(--danger); }
+.tag.ok{ background:#E7F5EC; color:#1E7B45; }
 button.btn.secondary.danger{ color:var(--danger); border-color:var(--danger); }
 @media (max-width:720px){ .reg-field.wide{ grid-column:auto; } }
 @media print{ .notice, #billActions{ display:none !important; } #tab4{ display:none !important; } }
@@ -630,6 +631,8 @@ td.empty{ text-align:center; }
 .rec-bill label{ font-size:12.5px; font-weight:600; color:var(--sub); }
 .rec-bill select{ min-width:300px; }
 .rec-bill-list{ display:flex; flex-wrap:wrap; gap:6px; width:100%; }
+.rec-bill-pick{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:10px; }
+.rec-bill-pick label{ font-size:12.5px; font-weight:600; color:var(--sub); }
 .rec-chip{ display:inline-flex; align-items:center; gap:6px; padding:4px 6px 4px 10px; border-radius:999px; background:#E6F5F1; color:var(--accent-2); font-size:12.5px; }
 .rec-chip button{ border:0; background:transparent; color:inherit; cursor:pointer; font-size:14px; line-height:1; }
 .rec-base{ font-size:13px; color:var(--sub); } .rec-base b{ color:var(--ink); }

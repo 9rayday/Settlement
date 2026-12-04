@@ -476,6 +476,7 @@ function renderGroupMain() {
     <div class="grid-wrap" style="max-height:none"><table class="grid"><tr><th>계약ID</th><th>사업자명</th><th>계약용량(kW)</th><th>계약단가</th><th>계약기간</th></tr>
       ${contracts.map(x => `<tr><td><b>${rEsc(Registry.custKey(x))}</b></td><td>${rEsc(x["수요기업명"])}</td><td class="num">${x["계약용량"] === "" || x["계약용량"] == null ? "-" : fmtKw(x["계약용량"])}</td>
         <td class="num">${rEsc(x["계약단가"])}</td><td>${rEsc(x["계약일자"] || "-")} ~ ${rEsc(x["계약해지일"] || "")}</td></tr>`).join("")}</table></div>
+    ${grpRecPriceHtml(app, c)}
     <h3 class="sub">소속 발전소 (${members.length})</h3>
     <div class="grid-wrap"><table class="grid"><tr><th>발전소</th><th>계약</th><th>사업자명</th><th>지역</th><th>배전</th><th>계약용량(kW)</th><th></th></tr>
       ${members.length ? members.map(p => { const m = all[p], pk = Registry.plantContract(p); return `<tr><td><b>${rEsc(m["발전소명"] || p)}</b></td>
@@ -500,7 +501,32 @@ function renderGroupMain() {
     setPlantContract(p, k);
   };
   r$("regMonth").onchange = e => { regState.month = e.target.value.replace("-", ""); renderGroupAgg(app); };
+  bindGrpRecPrice(app, c);
   renderGroupAgg(app);
+}
+
+// 발전사업자 REC 기준단가 (원/kWh): 그룹 발전소 전체의 초과발전량 REC 계약가. 수수료 = 전기사용자 계약단가 − 기준단가 (recgrp:<신청번호>)
+function grpRecPriceHtml(app, c) {
+  const v = typeof Store !== "undefined" ? Store.get("recgrp:" + app, null) : null, gp = v && Number(v.genPrice) > 0 ? Number(v.genPrice) : "";
+  return `<div class="row grp-rec"><label class="adj-label">발전사업자 REC 기준단가</label><input type="number" step="any" id="grpRecPrice" value="${gp}" placeholder="발전소별 계약단가" style="width:150px"><span>원/kWh</span>
+    <span id="grpRecFee" class="hint" style="margin:0">${grpRecFeeText(c, gp)}</span><button class="btn secondary small" id="grpRecSave">저장</button><span id="grpRecStatus" class="status warn" style="background:none"></span></div>`;
+}
+function grpRecFeeText(c, gp) {
+  const up = Number(c && c.unitPrice);
+  return gp !== "" && Number(gp) > 0 && up > 0 ? `수수료 ${+(up - Number(gp)).toFixed(4)} 원/kWh (${up} − ${Number(gp)})` : "";
+}
+function bindGrpRecPrice(app, c) {
+  const inp = r$("grpRecPrice"); if (!inp) return;
+  inp.oninput = () => { r$("grpRecFee").textContent = grpRecFeeText(c, inp.value); };
+  r$("grpRecSave").onclick = async () => {
+    const st = r$("grpRecStatus"), val = inp.value === "" ? null : Number(inp.value);
+    if (val != null && !(val > 0)) { st.textContent = "0보다 큰 값"; st.className = "status bad"; return; }
+    st.textContent = "저장 중..."; st.className = "status warn";
+    const where = await Store.set("recgrp:" + app, val == null ? {} : { genPrice: val, savedAt: new Date().toISOString() });
+    if (where === "denied") { st.textContent = "권한 없음"; st.className = "status bad"; return; }
+    st.textContent = where === "remote" ? "저장 완료" : "이 브라우저에만 저장됨"; st.className = where === "remote" ? "status ok" : "status warn";
+    if (typeof recState !== "undefined") { recState.result = null; if (typeof renderRecPage === "function") renderRecPage(); }
+  };
 }
 
 // 발전소의 계약ID(와 그 계약의 KPX 신청번호)만 바꿔 저장 (시트의 다른 칸은 그대로)
