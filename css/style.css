@@ -253,6 +253,9 @@ main.content > *{ max-width:1400px; margin-left:auto; margin-right:auto; } /* �
 a.link{ color:var(--accent); font-size:12.5px; text-decoration:none; font-weight:600; }
 a.link:hover{ text-decoration:underline; }
 button.btn.small{ padding:5px 10px; font-size:12px; }
+.grp-rec-price, button.btn.grp-rec-save{ height:30px; box-sizing:border-box; vertical-align:middle; }
+button.btn.grp-rec-save{ padding:0 10px; line-height:28px; }
+table.grp-contracts th, table.grp-contracts td, table.grp-contracts td.num{ text-align:center; }
 .reg-linked{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:12px; }
 /* 그룹화 */
 .group-layout{ display:grid; grid-template-columns:280px minmax(0, 1fr); gap:16px; align-items:start; }

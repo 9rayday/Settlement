@@ -473,7 +473,7 @@ function renderGroupMain() {
   const contracts = Registry.contractsOfApp(app);
   host.innerHTML = `<div><h2>${rEsc(groupLabel(app))}</h2><div class="hint" style="margin:2px 0 0">${rEsc(app)} · ${rEsc(c.demandRegion || "-")}</div></div>
     <h3 class="sub">계약 (${contracts.length})</h3>
-    <div class="grid-wrap" style="max-height:none"><table class="grid"><tr><th>계약ID</th><th>사업자명</th><th>계약용량(kW)</th><th>계약단가</th><th>REC 단가</th><th>REC 수수료</th><th>계약기간</th></tr>
+    <div class="grid-wrap" style="max-height:none"><table class="grid grp-contracts"><tr><th>계약ID</th><th>사업자명</th><th>계약용량(kW)</th><th>계약단가</th><th>REC 단가</th><th>REC 수수료</th><th>계약기간</th></tr>
       ${contracts.map(x => { const k = Registry.custKey(x), rp = grpRecPrices(app)[k] || ""; return `<tr><td><b>${rEsc(k)}</b></td><td>${rEsc(x["수요기업명"])}</td><td class="num">${x["계약용량"] === "" || x["계약용량"] == null ? "-" : fmtKw(x["계약용량"])}</td>
         <td class="num">${rEsc(x["계약단가"])}</td><td class="num"><input type="number" step="any" class="grp-rec-price" data-k="${rEsc(k)}" data-up="${rEsc(x["계약단가"])}" value="${rp}" style="width:90px;text-align:right"> <button class="btn secondary small grp-rec-save" data-k="${rEsc(k)}">저장</button></td>
         <td class="num grp-rec-fee">${grpRecFeeText(x["계약단가"], rp)}</td><td>${rEsc(x["계약일자"] || "-")} ~ ${rEsc(x["계약해지일"] || "")}</td></tr>`; }).join("")}</table></div>
