@@ -770,7 +770,7 @@ function hourlyChartSvg(byHour) {
     svg += `<polygon points="${upper.concat(lower).join(" ")}" fill="${ly[2]}" stroke="none"/>`;
   });
   for (let i = 0; i < 24; i++) svg += `<text x="${x(i)}" y="${H - Bm + 14}" text-anchor="middle">${i + 1}</text>`;
-  const legend = layers.map(([, n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("");
+  const legend = layers.map(([, n, c]) => `<span><svg class="lg-sw" width="10" height="8" viewBox="0 0 10 8" xmlns="http://www.w3.org/2000/svg"><rect width="10" height="8" fill="${c}"/></svg>${n}</span>`).join("");
   return `<svg viewBox="0 0 ${W} ${H}" class="hour-chart" xmlns="http://www.w3.org/2000/svg">${svg}</svg><div class="chart-legend">${legend}</div>`;
 }
 
