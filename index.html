@@ -10,7 +10,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<link rel="stylesheet" href="css/style.css?v=202612071054">
+<link rel="stylesheet" href="css/style.css?v=202612081345">
 </head>
 <body>
 
@@ -122,6 +122,7 @@
           <a class="side-link sub" data-page="page-settle-gen">발전사업자</a>
           <a class="side-link sub" data-page="page-rec">초과발전량 REC 관리</a>
           <a class="side-link sub" data-page="page-archive">정산서 보관함</a>
+          <a class="side-link sub" data-page="page-extras">부대비용 보관함</a>
           <div class="side-folder nested">
             <button type="button" class="side-folder-btn sub"><span>정산요율관리</span><svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
             <div class="side-sub">
@@ -192,6 +193,7 @@
   <div class="page" id="page-rate-market"><div id="marketPage"></div></div>
   <div class="page" id="page-rec"><div id="recPage"></div></div>
   <div class="page" id="page-archive"><div id="archivePage"></div></div>
+  <div class="page" id="page-extras"><div id="extrasPage"></div></div>
   <div class="page" id="page-admin-users"><div id="usersPage"></div></div>
 
   <!-- 업로드 카드: 하나만 두고 정산 페이지를 열 때 그 페이지의 .upload-slot 으로 옮긴다 (js/nav.js) -->
@@ -238,31 +240,32 @@
 
 </div>
 
-<script src="js/config.js?v=202612071054"></script>
-<script src="js/state.js?v=202612071054"></script>
-<script src="js/api.js?v=202612071054"></script>
-<script src="js/engine.js?v=202612071054"></script>
-<script src="js/parsers.js?v=202612071054"></script>
-<script src="js/store.js?v=202612071054"></script>
-<script src="js/registry.js?v=202612071054"></script>
-<script src="js/performance.js?v=202612071054"></script>
-<script src="js/auth.js?v=202612071054"></script>
-<script src="js/upload.js?v=202612071054"></script>
-<script src="js/invoice.js?v=202612071054"></script>
-<script src="js/billing.js?v=202612071054"></script>
-<script src="js/dashboard.js?v=202612071054"></script>
-<script src="js/archive.js?v=202612071054"></script>
-<script src="js/drive.js?v=202612071054"></script>
-<script src="js/users.js?v=202612071054"></script>
-<script src="js/rec.js?v=202612071054"></script>
-<script src="js/tariff.js?v=202612071054"></script>
-<script src="js/kpxrates.js?v=202612071054"></script>
-<script src="js/market.js?v=202612071054"></script>
-<script src="js/nav.js?v=202612071054"></script>
-<script src="js/header.js?v=202612071054"></script>
-<script src="js/exporters/excel.js?v=202612071054"></script>
-<script src="js/exporters/pdf.js?v=202612071054"></script>
-<script src="js/exporters/zip.js?v=202612071054"></script>
-<script src="js/main.js?v=202612071054"></script>
+<script src="js/config.js?v=202612081345"></script>
+<script src="js/state.js?v=202612081345"></script>
+<script src="js/api.js?v=202612081345"></script>
+<script src="js/engine.js?v=202612081345"></script>
+<script src="js/parsers.js?v=202612081345"></script>
+<script src="js/store.js?v=202612081345"></script>
+<script src="js/registry.js?v=202612081345"></script>
+<script src="js/performance.js?v=202612081345"></script>
+<script src="js/auth.js?v=202612081345"></script>
+<script src="js/upload.js?v=202612081345"></script>
+<script src="js/invoice.js?v=202612081345"></script>
+<script src="js/billing.js?v=202612081345"></script>
+<script src="js/dashboard.js?v=202612081345"></script>
+<script src="js/archive.js?v=202612081345"></script>
+<script src="js/extras.js?v=202612081345"></script>
+<script src="js/drive.js?v=202612081345"></script>
+<script src="js/users.js?v=202612081345"></script>
+<script src="js/rec.js?v=202612081345"></script>
+<script src="js/tariff.js?v=202612081345"></script>
+<script src="js/kpxrates.js?v=202612081345"></script>
+<script src="js/market.js?v=202612081345"></script>
+<script src="js/nav.js?v=202612081345"></script>
+<script src="js/header.js?v=202612081345"></script>
+<script src="js/exporters/excel.js?v=202612081345"></script>
+<script src="js/exporters/pdf.js?v=202612081345"></script>
+<script src="js/exporters/zip.js?v=202612081345"></script>
+<script src="js/main.js?v=202612081345"></script>
 </body>
 </html>

@@ -17,6 +17,7 @@ const PAGES = {
   "page-rate-market": { group: "settle", crumb: ["정산관리", "정산", "정산요율관리"], title: "SMP · REC 가격" },
   "page-rec":         { group: "settle", crumb: ["정산관리", "정산"], title: "초과발전량 REC 관리" },
   "page-archive":     { group: "settle", crumb: ["정산관리", "정산"], title: "정산서 보관함" },
+  "page-extras":      { group: "settle", crumb: ["정산관리", "정산"], title: "부대비용 보관함" },
   "page-admin-users": { group: "settle", crumb: ["정산관리"], title: "권한관리", need: "admin" }
 };
 // 페이지별 수정 권한 (없으면 "조회 전용" 표시, 실제 저장은 서버가 막는다)
@@ -53,6 +54,7 @@ function showPage(id) {
   if (id === "page-admin-users" && typeof renderUsersPage === "function") renderUsersPage(); // 권한관리 (js/users.js)
   if (id === "page-rec" && typeof renderRecPage === "function") renderRecPage(); // 초과발전량 REC (js/rec.js)
   if (id === "page-archive" && typeof renderArchivePage === "function") renderArchivePage(); // 정산서 보관함 (js/archive.js)
+  if (id === "page-extras" && typeof renderExtrasPage === "function") renderExtrasPage(); // 부대비용 보관함 (js/extras.js)
   try { localStorage.setItem(NAV_KEY, id); localStorage.setItem(NAV_KEY + "." + meta.group, id); } catch (e) { /* 저장 불가 환경 */ }
   document.body.classList.remove("side-shown");
 }

@@ -443,15 +443,11 @@ function invoiceHtml(R) {
   const energyBasis = prices.length > 1
     ? inv.energyParts.map(x => `${esc(x.id)} ${kwh2(x.kwh)} × ${x.unitPrice} 원/kWh`).join("<br>")
     : `공급량 계 × ${prices.length ? prices[0] : ctx.unitPrice} 원/kWh`;
-  const netRows = 2 + plantsN.length;
-  const plantRows = plantsN.map(p => { const n = inv.netByPlant[p];
-    const temp = ctx.plants[p] && ctx.plants[p].tempRegion ? ' <b class="warn-t">※ 발전소 지역 미등록 → 임시 비수도권</b>' : "";
-    return `<tr>${sub(`<span class="plant">${esc(p)}</span>`, won(n.fee), `${n.type ? `유형 ${TYPE_MARK[n.type - 1]} ` : ""}= ${esc(n.basis || "")}${temp}`)}</tr>`; }).join("");
+  const tempPlants = plantsN.filter(p => ctx.plants[p] && ctx.plants[p].tempRegion); // 지역 미등록 발전소 (상세는 부대비용 보관함)
   const taxRows = [
     row("전력량요금", won(inv.energy), energyBasis),
-    `<tr><td class="label" rowspan="${netRows}">송배전용<br>전기설비<br>이용요금<br>(망이용요금)</td>${sub("기본요금", "0 원", "0.00 kW (미적용)")}</tr>`,
-    `<tr class="total">${sub("사용요금 계", won(inv.netTotal), "발전소별 합계")}</tr>`,
-    plantRows,
+    `<tr><td class="label" rowspan="2">송배전용<br>전기설비<br>이용요금<br>(망이용요금)</td>${sub("기본요금", "0 원", "0.00 kW (미적용)")}</tr>`,
+    `<tr>${sub("사용요금", won(inv.netTotal), `발전소 ${plantsN.length}곳 합계${tempPlants.length ? ' <b class="warn-t">※ 지역 미등록 발전소 임시 비수도권 적용</b>' : ""}`)}</tr>`,
     row("거래수수료", won(inv.fee), `공급량 계 × ${rates.tradeFee} 원/kWh`),
     ...(inv.recTotal ? [row("REC 대금", won(inv.recTotal), inv.recItems.map(x => `${esc(x.label)} 발생 ${x.qty} REC`).join(", "))] : []),
     ...(inv.recFee ? [row("REC 용역 수수료", won(inv.recFee), inv.recItems.filter(x => x.fee).map(x => `${esc(x.label)} 정산 ${(x.mwhU / 1e6).toLocaleString(undefined, { maximumFractionDigits: 3 })} MWh`).join(", "))] : []),
@@ -855,16 +851,13 @@ function trueUpHtml(R) {
     `<tr><td class="label">특이사항</td><td colspan="5" class="basis">${esc(t.note || "")}</td></tr>`
   ];
   const plantsN = Object.keys(conf.netByPlant);
-  const aNet = p => A && A.netByPlant && A.netByPlant[p] ? A.netByPlant[p].fee : (prov.netByPlant && prov.netByPlant[p] != null ? prov.netByPlant[p] : null);
   const cs = (A && A.confirmedSurcharge) || prov.confirmedSurcharge || { taxable: 0, exempt: 0 };
   const pd = (A && A.prevDiff) || prov.prevDiff || { taxable: 0, exempt: 0 };
   const paid = prov.paidAmount != null ? prov.paidAmount : aVal("grandTotal");
   const taxRows = [
     line("전력량요금", aVal("energy"), conf.energy, { note: `${conf.energyParts.length > 1 ? conf.energyParts.map(x => `${esc(x.id)} ${x.unitPrice}`).join(" / ") : c.unitPrice} 원/kWh` }),
     line("기본요금", 0, 0, { noDiff: true }),
-    line("망이용요금 계", aVal("netTotal"), conf.netTotal, { cls: "total", note: "한전 청구 내역 기준" }),
-    ...plantsN.map(p => { const n = conf.netByPlant[p];
-      return line(`<span class="plant">${esc(p)}</span>`, aNet(p), n.fee, { plant: true, note: `${n.type ? "유형 " + TYPE_MARK[n.type - 1] + " · " : ""}${n.supplyRounded.toLocaleString()} kWh${n.confirmed ? " · 한전 확정" : ""}` }); }),
+    line("사용요금", aVal("netTotal"), conf.netTotal, { note: `발전소 ${plantsN.length}곳 합계${plantsN.some(p => conf.netByPlant[p].confirmed) ? " · 한전 확정 반영" : ""}` }),
     line("거래수수료", aVal("fee"), conf.fee),
     ...(conf.recTotal || (A && A.recTotal) ? [line("REC 대금", A ? A.recTotal || 0 : null, conf.recTotal, { note: (conf.recItems || []).map(x => esc(x.label) + " 발생").join(", ") })] : []),
     ...(conf.recFee || (A && A.recFee) ? [line("REC 용역 수수료", A ? A.recFee || 0 : null, conf.recFee)] : []),

@@ -759,3 +759,10 @@ table.reg-plant-table{ table-layout:fixed; width:100%; min-width:960px; }
 /* 화면 표(.grid)는 머리글·내용·숫자·입력칸 모두 가운데 정렬 (정산서 문서 표 .doc-table 은 제외) */
 table.grid th, table.grid td{ text-align:center !important; vertical-align:middle; }
 table.grid input, table.grid select, table.grid .num-t{ text-align:center !important; text-align-last:center; }
+
+/* 부대비용 보관함 (js/extras.js) */
+table.grid.ex-table{ width:100%; max-width:720px; }
+table.grid.ex-table td{ padding:4px 8px; }
+table.grid.ex-detail{ width:100%; }
+table.grid.ex-detail td.basis{ font-size:12px; color:var(--sub); }
+table.grid.ex-detail tr.total td{ background:#F4F6F9; font-weight:700; }
