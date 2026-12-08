@@ -112,8 +112,7 @@ function provisionalFormHtml() {
       ${fieldHtml("검토일 (수령 후 N영업일 이내)", `<input type="number" id="cfg_review" min="1" max="31" step="1">`)}
       ${fieldHtml("납부기한 (매월 N일)", `<input type="number" id="cfg_pay" min="1" max="31" step="1">`)}
       ${fieldHtml("특이사항", `<input id="bill_note">`)}</div>
-    <div class="bill-extra"><div class="bill-extra-head"><label>추가 항목</label><button type="button" class="btn secondary bx-add" id="bxAdd" title="추가">+</button></div>
-      <div class="bx-row bx-head" id="bxHead" hidden><span class="adj-label">항목</span><span class="adj-label">금액 (원)</span><span class="adj-label">비고</span><span></span></div><div id="bxRows"></div></div>
+    <div class="bill-extra"><div class="bill-extra-head"><label>추가 항목</label><button type="button" class="btn secondary bx-add" id="bxAdd" title="추가">+</button></div><div id="bxRows"></div></div>
     <div class="rec-bill"><label>REC 청구</label><select id="recBillSel"></select><button class="btn secondary" id="recBillAdd">추가</button></div>
     <div class="row" style="margin-top:10px"><button class="btn accent" id="calcBtn">가정산서 계산</button><span id="cfgStatus" class="status warn" style="background:none"></span></div></div>`;
 }
@@ -244,9 +243,9 @@ function fillProvisionalForm(app, month) {
 
 /* ---------- 추가 항목 (수기, 과세): 항목 · 금액 · 비고 → 전월 차액 다음, 공급가액(전월 차액 반영 후)에 포함 ---------- */
 const bxRowHtml = x => `<div class="bx-row"${x.recKey ? ` data-rec="${esc(x.recKey)}"` : ""}>
-  <input class="bx-label" value="${esc(x.label || "")}">
-  <input class="bx-amount" type="number" step="1" value="${x.amount == null || x.amount === "" ? "" : x.amount}">
-  <input class="bx-note" value="${esc(x.note || "")}">
+  <div class="adj-item"><label class="adj-label">항목</label><input class="bx-label" value="${esc(x.label || "")}"></div>
+  <div class="adj-item"><label class="adj-label">원</label><input class="bx-amount" type="number" step="1" value="${x.amount == null || x.amount === "" ? "" : x.amount}"></div>
+  <div class="adj-item"><label class="adj-label">비고</label><input class="bx-note" value="${esc(x.note || "")}"></div>
   <button type="button" class="btn secondary bx-del" title="삭제">×</button></div>`;
 function fillBillExtras(items) {
   const host = $("bxRows"); if (!host) return;
@@ -256,7 +255,6 @@ function fillBillExtras(items) {
 }
 function bindBillExtras() {
   const host = $("bxRows"); if (!host) return;
-  $("bxHead").hidden = !host.children.length;
   host.querySelectorAll(".bx-del").forEach(b => b.onclick = () => {
     const row = b.closest(".bx-row"), k = row.dataset.rec;
     if (k) host.querySelectorAll(".bx-row").forEach(r => { if (r.dataset.rec === k) r.remove(); }); else row.remove(); // REC 정산은 금액·수수료 두 줄을 함께 뺀다
