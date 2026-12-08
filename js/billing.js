@@ -112,8 +112,9 @@ function provisionalFormHtml() {
       ${fieldHtml("검토일 (수령 후 N영업일 이내)", `<input type="number" id="cfg_review" min="1" max="31" step="1">`)}
       ${fieldHtml("납부기한 (매월 N일)", `<input type="number" id="cfg_pay" min="1" max="31" step="1">`)}
       ${fieldHtml("특이사항", `<input id="bill_note">`)}</div>
-    <div class="bill-extra"><div class="bill-extra-head"><label>추가 항목</label><button type="button" class="btn secondary bx-add" id="bxAdd" title="추가">+</button></div><div id="bxRows"></div></div>
-    <div class="rec-bill"><label>REC 청구</label><select id="recBillSel"></select><button class="btn secondary" id="recBillAdd">추가</button><div id="recBillList" class="rec-bill-list"></div></div>
+    <div class="bill-extra"><div class="bill-extra-head"><label>추가 항목</label><button type="button" class="btn secondary bx-add" id="bxAdd" title="추가">+</button></div>
+      <div class="bx-row bx-head" id="bxHead" hidden><span class="adj-label">항목</span><span class="adj-label">금액 (원)</span><span class="adj-label">비고</span></div><div id="bxRows"></div></div>
+    <div class="rec-bill"><label>REC 청구</label><select id="recBillSel"></select><button class="btn secondary" id="recBillAdd">추가</button></div>
     <div class="row" style="margin-top:10px"><button class="btn accent" id="calcBtn">가정산서 계산</button><span id="cfgStatus" class="status warn" style="background:none"></span></div></div>`;
 }
 
@@ -234,27 +235,38 @@ function fillProvisionalForm(app, month) {
   ["cs_taxable", "cs_exempt", "pd_taxable", "pd_exempt"].forEach(id => { $(id).readOnly = !!carry; });
   $("csRowWrap").style.display = carry ? "none" : "";
   fillBillCfg(app, month);
-  fillRecBill(app, month);
   const bill = Store.get(`bill:${month}:${app}`, null);
-  fillBillExtras((bill && bill.invFull && bill.invFull.extraItems) || []);
+  const items = ((bill && bill.invFull && bill.invFull.extraItems) || []).slice();
+  recDefaultKeys(app, month, bill).forEach(k => { if (!items.some(x => x.recKey === k)) items.push(...recExtraRows(k)); }); // 청구 지정·발행 때 넣은 REC 정산
+  fillBillExtras(items);
+  fillRecBill(app, month);
 }
 
 /* ---------- 추가 항목 (수기, 과세): 항목 · 금액 · 비고 → 전월 차액 다음, 공급가액(전월 차액 반영 후)에 포함 ---------- */
+const bxRowHtml = x => `<div class="bx-row"${x.recKey ? ` data-rec="${esc(x.recKey)}"` : ""}>
+  <div class="bx-cell"><button type="button" class="btn secondary bx-del" title="삭제">×</button><input class="bx-label" value="${esc(x.label || "")}"></div>
+  <div class="bx-cell"><input class="bx-amount" type="number" step="1" value="${x.amount == null || x.amount === "" ? "" : x.amount}"></div>
+  <div class="bx-cell"><input class="bx-note" value="${esc(x.note || "")}"></div></div>`;
 function fillBillExtras(items) {
   const host = $("bxRows"); if (!host) return;
-  const rowHtml = x => `<div class="adj-grid bx-row">
-    <div class="adj-item"><label class="adj-label">항목</label><input class="bx-label" value="${esc(x.label || "")}"></div>
-    <div class="adj-item"><label class="adj-label">금액 (원)</label><input class="bx-amount" type="number" step="1" value="${x.amount == null || x.amount === "" ? "" : x.amount}"></div>
-    <div class="adj-item"><label class="adj-label">비고</label><div class="bx-note-wrap"><input class="bx-note" value="${esc(x.note || "")}"><button type="button" class="btn secondary bx-del" title="삭제">×</button></div></div></div>`;
-  host.innerHTML = items.map(rowHtml).join("");
-  const bind = () => host.querySelectorAll(".bx-del").forEach(b => b.onclick = () => { b.closest(".bx-row").remove(); });
-  $("bxAdd").onclick = () => { host.insertAdjacentHTML("beforeend", rowHtml({})); bind(); };
-  bind();
+  host.innerHTML = items.map(bxRowHtml).join("");
+  bindBillExtras();
+  $("bxAdd").onclick = () => { host.insertAdjacentHTML("beforeend", bxRowHtml({})); bindBillExtras(); };
+}
+function bindBillExtras() {
+  const host = $("bxRows"); if (!host) return;
+  $("bxHead").hidden = !host.children.length;
+  host.querySelectorAll(".bx-del").forEach(b => b.onclick = () => {
+    const row = b.closest(".bx-row"), k = row.dataset.rec;
+    if (k) host.querySelectorAll(".bx-row").forEach(r => { if (r.dataset.rec === k) r.remove(); }); else row.remove(); // REC 정산은 금액·수수료 두 줄을 함께 뺀다
+    bindBillExtras(); if (k && billState.recDraw) billState.recDraw();
+  });
 }
 function readBillExtras() {
-  return Array.from(document.querySelectorAll("#bxRows .bx-row")).map(r => ({ label: r.querySelector(".bx-label").value.trim(), amount: Math.round(Number(r.querySelector(".bx-amount").value) || 0), note: r.querySelector(".bx-note").value.trim() }))
+  return Array.from(document.querySelectorAll("#bxRows .bx-row")).map(r => ({ label: r.querySelector(".bx-label").value.trim(), amount: Math.round(Number(r.querySelector(".bx-amount").value) || 0), note: r.querySelector(".bx-note").value.trim(), recKey: r.dataset.rec || "" }))
     .filter(x => x.label || x.amount);
 }
+const billRecKeys = () => Array.from(new Set(Array.from(document.querySelectorAll("#bxRows .bx-row[data-rec]")).map(r => r.dataset.rec)));
 
 /* ---------- REC 청구: 확정한 초과발전량 REC 정산(recset:)을 가정산서에 추가 ----------
  * 기본값 = 초과발전량 REC 화면에서 이 달 가정산서로 청구 지정(billTo)한 정산, 지정이 없으면 발생월(정산 기간 끝)이 정산월 2달 전인 정산.
@@ -264,25 +276,30 @@ function recBillCandidates(app, month) {
   if (typeof recSettlements !== "function") return [];
   return recSettlements(app).filter(s => s.totals && s.totals.amount && (!s.billedIn || s.billedIn === month));
 }
+// 처음 열 때 넣을 REC 정산: 발행한 가정산서에 넣은 것 + 이 달로 청구 지정한 것 (발행 전이면 발생월이 2달 전인 것)
+function recDefaultKeys(app, month, bill) {
+  const cands = recBillCandidates(app, month), twoBefore = prevYm(prevYm(month));
+  if (bill && bill.recBilled) return bill.recBilled.filter(k => cands.some(s => s.key === k)).concat(cands.filter(s => s.billTo === month && !bill.recBilled.includes(s.key)).map(s => s.key));
+  return cands.filter(s => s.billedIn === month || s.billTo === month || (!s.billTo && s.to === twoBefore)).map(s => s.key);
+}
+// REC 정산 1건 → 추가 항목 두 줄 (매매금액 · 거래수수료)
+const REC_NOTE = "초과발전량 REC 엑셀 파일 참조";
+function recExtraRows(k) {
+  const s = Store.get(k, null); if (!s || !s.totals) return [];
+  const per = s.from === s.to ? monthLabel(s.from) : `${monthLabel(s.from)}~${monthLabel(s.to)}`;
+  return [{ label: `${per} 초과발전량 REC 정산`, amount: s.totals.amount, note: REC_NOTE, recKey: k }]
+    .concat(s.fee ? [{ label: `${per} 초과발전량 REC 거래수수료`, amount: s.fee, note: REC_NOTE, recKey: k }] : []);
+}
 function fillRecBill(app, month) {
-  const cands = recBillCandidates(app, month), bill = Store.get(`bill:${month}:${app}`, null);
-  const twoBefore = prevYm(prevYm(month));
-  billState.recPicked = bill && bill.recBilled ? bill.recBilled.filter(k => cands.some(s => s.key === k)).concat(cands.filter(s => s.billTo === month && !bill.recBilled.includes(s.key)).map(s => s.key)) // 발행 뒤 청구 지정한 정산도 포함
-    : cands.filter(s => s.billedIn === month || s.billTo === month || (!s.billTo && s.to === twoBefore)).map(s => s.key);
-  const draw = () => {
-    const sel = $("recBillSel"), rest = cands.filter(s => !billState.recPicked.includes(s.key));
+  const cands = recBillCandidates(app, month);
+  const draw = billState.recDraw = () => {
+    const sel = $("recBillSel"), used = billRecKeys(), rest = cands.filter(s => !used.includes(s.key));
     sel.innerHTML = rest.length ? rest.map(s => `<option value="${esc(s.key)}">${esc(recBillLabel(s))}</option>`).join("") : `<option value="">-</option>`;
     $("recBillAdd").disabled = !rest.length;
-    $("recBillList").innerHTML = billState.recPicked.map(k => { const s = cands.find(x => x.key === k);
-      return s ? `<span class="rec-chip">${esc(recBillLabel(s))}<button data-k="${esc(k)}" title="빼기">×</button></span>` : ""; }).join("");
-    $("recBillList").querySelectorAll("button").forEach(b => b.onclick = () => { billState.recPicked = billState.recPicked.filter(k => k !== b.dataset.k); draw(); });
   };
-  $("recBillAdd").onclick = () => { const k = $("recBillSel").value; if (k && !billState.recPicked.includes(k)) billState.recPicked.push(k); draw(); };
+  $("recBillAdd").onclick = () => { const k = $("recBillSel").value; if (!k || billRecKeys().includes(k)) return;
+    $("bxRows").insertAdjacentHTML("beforeend", recExtraRows(k).map(bxRowHtml).join("")); bindBillExtras(); draw(); };
   draw();
-}
-function recBillItems(app) {
-  return (billState.recPicked || []).map(k => ({ k, s: Store.get(k, null) })).filter(x => x.s && x.s.totals).map(({ k, s }) => ({
-    key: k, label: s.from === s.to ? monthLabel(s.from) : `${monthLabel(s.from)}~${monthLabel(s.to)}`, amount: s.totals.amount, fee: s.fee || 0, mwhU: s.totals.eligibleU || 0, qty: s.totals.recQty }));
 }
 
 function splitConfirmed() {
@@ -362,7 +379,7 @@ function runCalc() {
       confirmedSurcharge: { taxable: Number($("cs_taxable").value) || 0, exempt: Number($("cs_exempt").value) || 0 },
       prevDiff: { taxable: Number($("pd_taxable").value) || 0, exempt: Number($("pd_exempt").value) || 0 },
       penalty: typeof penaltyDueGroup === "function" ? penaltyDueGroup(P.app, P.g.month) : null,
-      recItems: recBillItems(P.app),
+      recItems: [], // REC 정산은 추가 항목 줄(recKey)로 들어간다
       extraItems: readBillExtras()
     };
     const carry = Store.get(`carry:${P.g.month}:${P.app}`, null);
@@ -516,7 +533,7 @@ async function saveBill() {
   const where = await Store.set(key, billRecord(R, old));
   if (where === "remote" && typeof Drive !== "undefined") Drive.saveCust(R, "bill", "billSaveStatus"); // 구글 드라이브 자동 저장 (js/drive.js)
   // REC 정산에 청구한 달 표시 (빠진 것은 해제)
-  const now = (R.inv.recItems || []).map(x => x.key), before = (old && old.recBilled) || [];
+  const now = billedRecKeys(R.inv), before = (old && old.recBilled) || [];
   const marks = []; // 서버 왕복 한 번에 저장
   before.filter(k => !now.includes(k)).forEach(k => { const s = Store.get(k, null); if (s && s.billedIn === R.month) { delete s.billedIn; marks.push([k, s]); } });
   now.forEach(k => { const s = Store.get(k, null); if (s && s.billedIn !== R.month) marks.push([k, Object.assign(s, { billedIn: R.month })]); });
@@ -526,6 +543,8 @@ async function saveBill() {
 }
 
 // 가정산서 기록 (bill:YYYYMM:신청번호). 정산서 보관함에서 고칠 때도 같은 형식으로 저장
+// 가정산서에 넣은 REC 정산 키 (예전 REC 대금 줄 + 추가 항목 줄)
+const billedRecKeys = inv => Array.from(new Set((inv.recItems || []).map(x => x.key).concat((inv.extraItems || []).filter(x => x.recKey).map(x => x.recKey))));
 function billRecord(R, old) {
   const inv = R.inv, netByPlant = {}, supplyByPlant = {};
   Object.keys(inv.netByPlant).forEach(p => { netByPlant[p] = inv.netByPlant[p].fee; supplyByPlant[p] = inv.netByPlant[p].supplyRounded; });
@@ -536,7 +555,7 @@ function billRecord(R, old) {
     confirmedSurcharge: inv.confirmedSurcharge, prevDiff: inv.prevDiff,
     expectedSurcharge: inv.expectedSurcharge, fund: inv.fund, taxInvoice: inv.taxInvoice, grandTotal: inv.grandTotal,
     unitPrice: R.ctx.unitPrice, customerName: R.customer.name, dueDate: R.dueDate || "", note: R.note || "",
-    invFull: R.inv, totals: R.match.totals, loss: R.loss, recBilled: (R.inv.recItems || []).map(x => x.key), savedAt: new Date().toISOString(),
+    invFull: R.inv, totals: R.match.totals, loss: R.loss, recBilled: billedRecKeys(R.inv), savedAt: new Date().toISOString(),
     docDate: R.docDate || todayYmd(), snap: archSnap(R)
   }, old && old.paidAt ? { paidAt: old.paidAt, paidAmount: old.paidAmount } : {}, old && old.editedAt ? { editedAt: old.editedAt } : {});
 }

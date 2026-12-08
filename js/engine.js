@@ -220,7 +220,7 @@
 
     const supplyBefore = energy + netTotal + fee + recTotal + recFee + cs.taxable;
     // 수기 추가 항목 (과세): ctx.extraItems [{ label, amount, note }] — 전월 차액 다음, 공급가액(전월 차액 반영 후)에 포함
-    const extraItems = (ctx.extraItems || []).filter(x => x && (x.label || Number(x.amount))).map(x => ({ label: String(x.label || ""), amount: Math.round(Number(x.amount) || 0), note: String(x.note || "") }));
+    const extraItems = (ctx.extraItems || []).filter(x => x && (x.label || Number(x.amount))).map(x => ({ label: String(x.label || ""), amount: Math.round(Number(x.amount) || 0), note: String(x.note || ""), recKey: x.recKey || "" }));
     const extraTotal = extraItems.reduce((t, x) => t + x.amount, 0);
     const supplyAfter = supplyBefore + pd.taxable + extraTotal;
     const vat = {
