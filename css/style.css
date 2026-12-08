@@ -761,8 +761,9 @@ table.grid th, table.grid td{ text-align:center !important; vertical-align:middl
 table.grid input, table.grid select, table.grid .num-t{ text-align:center !important; text-align-last:center; }
 
 /* 부대비용 보관함 (js/extras.js) */
-table.grid.ex-table{ width:100%; max-width:720px; }
+table.grid.ex-table{ width:100%; max-width:760px; table-layout:fixed; margin:0 auto; }
 table.grid.ex-table td{ padding:4px 8px; }
-table.grid.ex-detail{ width:100%; }
+table.grid.ex-detail{ width:100%; table-layout:fixed; margin:0 auto; }
 table.grid.ex-detail td.basis{ font-size:12px; color:var(--sub); }
 table.grid.ex-detail tr.total td{ background:#F4F6F9; font-weight:700; }
+table.grid.ex-table th, table.grid.ex-table td, table.grid.ex-detail th, table.grid.ex-detail td, table.grid.ex-detail td.basis{ text-align:center !important; vertical-align:middle !important; }

@@ -45,7 +45,7 @@ function renderExtrasPage() {
   host.innerHTML = `<div class="card"><div class="reg-head"><h2>망이용요금</h2>
       <div class="row"><select id="exApp" style="min-width:220px">${apps.map(a => `<option value="${rEsc(a.app)}"${a.app === app ? " selected" : ""}>${rEsc(a.name)}${a.name !== a.app ? ` (${rEsc(a.app)})` : ""}</option>`).join("")}</select>
         <button type="button" class="btn secondary" id="exPrev"${years.indexOf(y) <= 0 ? " disabled" : ""}>‹</button><b class="arc-year">${y}년</b><button type="button" class="btn secondary" id="exNext"${years.indexOf(y) >= years.length - 1 ? " disabled" : ""}>›</button></div></div>
-      <div class="grid-wrap"><table class="grid ex-table"><tr><th>월</th><th>가정산</th><th>오차정산</th><th>차이</th></tr>${rows}</table></div></div>
+      <div class="grid-wrap"><table class="grid ex-table"><colgroup><col style="width:13%"><col style="width:29%"><col style="width:29%"><col style="width:29%"></colgroup><tr><th>월</th><th>가정산</th><th>오차정산</th><th>차이</th></tr>${rows}</table></div></div>
     <div id="exViewer"></div>`;
   const sel = document.getElementById("exApp");
   if (sel) sel.onchange = () => { exState.app = sel.value; exState.open = null; renderExtrasPage(); };
@@ -66,19 +66,13 @@ function renderExViewer(app, o) {
   if (!d) { host.innerHTML = ""; return; }
   const kwh = v => v == null ? "-" : Number(v).toLocaleString() + " kWh";
   const typ = t => t ? TYPE_MARK[t - 1] : "-";
-  const sgn = v => v == null ? "-" : (v > 0 ? "+" : "") + v.toLocaleString() + " 원";
   const sum = k => d.plants.reduce((t, x) => t + (Number(x[k]) || 0), 0);
-  const head = trueUp ? "<th>발전소</th><th>유형</th><th>공급량</th><th>당초</th><th>정정</th><th>차이</th><th>한전 확정</th><th>산출근거</th>"
-    : "<th>발전소</th><th>유형</th><th>공급량</th><th>망이용요금</th><th>산출근거</th>";
-  const body = d.plants.map(x => trueUp
-    ? `<tr><td>${rEsc(x.plant)}</td><td>${typ(x.type)}</td><td class="num-t">${kwh(x.supply)}</td><td class="num-t">${arcWon(x.prov)}</td><td class="num-t">${arcWon(x.fee)}</td><td class="num-t">${x.prov == null ? "-" : sgn(x.fee - x.prov)}</td><td>${x.confirmed ? `<span class="tag ok">확정</span>` : "-"}</td><td class="basis">${rEsc(x.basis || "")}</td></tr>`
-    : `<tr><td>${rEsc(x.plant)}</td><td>${typ(x.type)}</td><td class="num-t">${kwh(x.supply)}</td><td class="num-t">${arcWon(x.fee)}</td><td class="basis">${rEsc(x.basis || "")}</td></tr>`).join("");
-  const provSum = d.plants.some(x => x.prov != null) ? sum("prov") : (d.provTotal != null ? d.provTotal : null);
-  const foot = trueUp
-    ? `<tr class="total"><td>합계</td><td></td><td class="num-t">${kwh(sum("supply"))}</td><td class="num-t">${arcWon(provSum)}</td><td class="num-t">${arcWon(d.total)}</td><td class="num-t">${provSum == null ? "-" : sgn(d.total - provSum)}</td><td></td><td></td></tr>`
-    : `<tr class="total"><td>합계</td><td></td><td class="num-t">${kwh(sum("supply"))}</td><td class="num-t">${arcWon(d.total)}</td><td></td></tr>`;
+  // 산출근거 = 망이용요금 산정식 (한전 확정 금액을 넣은 발전소는 확정값 표시)
+  const formula = x => x.confirmed ? `한전 확정 (계산값 ${arcWon(x.calcFee)})` : (x.basis || "-");
+  const body = d.plants.map(x => `<tr><td>${rEsc(x.plant)}</td><td>${typ(x.type)}</td><td class="num-t">${kwh(x.supply)}</td><td class="num-t">${arcWon(x.fee)}</td><td class="basis">${rEsc(formula(x))}</td></tr>`).join("");
+  const foot = `<tr class="total"><td>합계</td><td></td><td class="num-t">${kwh(sum("supply"))}</td><td class="num-t">${arcWon(d.total)}</td><td></td></tr>`;
   host.innerHTML = `<div class="card arc-view"><div class="reg-head"><h2>${monthLabel(o.month)} ${rEsc(custName(app) || app)} ${trueUp ? "오차정산" : "가정산"} 망이용요금</h2>
       <div class="row"><button type="button" class="btn secondary" id="exClose">닫기</button></div></div>
-    <div class="grid-wrap"><table class="grid ex-detail"><tr>${head}</tr>${body || `<tr><td colspan="${trueUp ? 8 : 5}" class="empty">발전소별 기록이 없습니다.</td></tr>`}${foot}</table></div></div>`;
+    <div class="grid-wrap"><table class="grid ex-detail"><colgroup><col style="width:18%"><col style="width:7%"><col style="width:13%"><col style="width:13%"><col></colgroup><tr><th>발전소</th><th>유형</th><th>공급량</th><th>원</th><th>산출근거</th></tr>${body || `<tr><td colspan="5" class="empty">발전소별 기록이 없습니다.</td></tr>`}${foot}</table></div></div>`;
   document.getElementById("exClose").onclick = () => { exState.open = null; renderExtrasPage(); };
 }
