@@ -72,7 +72,23 @@ function renderExViewer(app, o) {
   const body = d.plants.map(x => `<tr><td>${rEsc(x.plant)}</td><td>${typ(x.type)}</td><td class="num-t">${kwh(x.supply)}</td><td class="num-t">${arcWon(x.fee)}</td><td class="basis">${rEsc(formula(x))}</td></tr>`).join("");
   const foot = `<tr class="total"><td>합계</td><td></td><td class="num-t">${kwh(sum("supply"))}</td><td class="num-t">${arcWon(d.total)}</td><td></td></tr>`;
   host.innerHTML = `<div class="card arc-view"><div class="reg-head"><h2>${monthLabel(o.month)} ${rEsc(custName(app) || app)} ${trueUp ? "오차정산" : "가정산"} 망이용요금</h2>
-      <div class="row"><button type="button" class="btn secondary" id="exClose">닫기</button></div></div>
+      <div class="row"><button type="button" class="btn secondary" id="exXlsx"${d.plants.length ? "" : " disabled"}>엑셀 다운</button><button type="button" class="btn secondary" id="exClose">닫기</button></div></div>
     <div class="grid-wrap"><table class="grid ex-detail"><colgroup><col style="width:18%"><col style="width:7%"><col style="width:13%"><col style="width:13%"><col></colgroup><tr><th>발전소</th><th>유형</th><th>공급량</th><th>원</th><th>산출근거</th></tr>${body || `<tr><td colspan="5" class="empty">발전소별 기록이 없습니다.</td></tr>`}${foot}</table></div></div>`;
   document.getElementById("exClose").onclick = () => { exState.open = null; renderExtrasPage(); };
+  document.getElementById("exXlsx").onclick = () => exExportExcel(app, o, d, formula);
+}
+
+// 화면 표 그대로: 발전소 | 유형 | 공급량(kWh) | 원 | 산출근거 + 합계
+function exExportExcel(app, o, d, formula) {
+  const name = custName(app) || app, kind = o.doc === "trueup" ? "오차정산" : "가정산";
+  const aoa = [[`${monthLabel(o.month)} ${name} ${kind} 망이용요금`], [], ["발전소", "유형", "공급량(kWh)", "원", "산출근거"]];
+  d.plants.forEach(x => aoa.push([x.plant, x.type ? TYPE_MARK[x.type - 1] : "-", x.supply == null ? "" : Number(x.supply), x.fee == null ? "" : Number(x.fee), formula(x)]));
+  aoa.push(["합계", "", d.plants.reduce((t, x) => t + (Number(x.supply) || 0), 0), d.total == null ? "" : Number(d.total), ""]);
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  for (let r = 3; r < aoa.length; r++) ["C", "D"].forEach(c => { const cell = ws[c + (r + 1)]; if (cell && cell.t === "n") cell.z = "#,##0"; });
+  ws["!cols"] = [{ wch: 28 }, { wch: 6 }, { wch: 14 }, { wch: 14 }, { wch: 60 }];
+  ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 4 } }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "망이용요금");
+  XLSX.writeFile(wb, `망이용요금_${kind}_${name}_${o.month}.xlsx`.replace(/[\\/?*[\]:]/g, ""));
 }
