@@ -40,7 +40,7 @@ function renderExtrasPage() {
   const rows = app ? Array.from({ length: 12 }, (_, i) => {
     const ym = arcYm(y, i), b = exBillNet(app, ym), t = exTrueUpNet(app, ym);
     const d = b && t && b.total != null && t.total != null ? t.total - b.total : null;
-    return `<tr><td>${i + 1}월</td><td>${chip("bill", ym, b && b.total)}</td><td>${chip("trueup", ym, t && t.total)}</td><td class="num-t">${d == null ? "-" : (d > 0 ? "+" : "") + d.toLocaleString() + " 원"}</td></tr>`;
+    return `<tr><td>${i + 1}월</td><td>${chip("bill", ym, b && b.total)}</td><td>${chip("trueup", ym, t && t.total)}</td><td>${d == null ? "-" : (d > 0 ? "+" : "") + d.toLocaleString() + " 원"}</td></tr>`;
   }).join("") : `<tr><td colspan="4" class="empty">발행한 정산서가 없습니다.</td></tr>`;
   host.innerHTML = `<div class="card"><div class="reg-head"><h2>망이용요금</h2>
       <div class="row"><select id="exApp" style="min-width:220px">${apps.map(a => `<option value="${rEsc(a.app)}"${a.app === app ? " selected" : ""}>${rEsc(a.name)}${a.name !== a.app ? ` (${rEsc(a.app)})` : ""}</option>`).join("")}</select>
@@ -69,11 +69,11 @@ function renderExViewer(app, o) {
   const sum = k => d.plants.reduce((t, x) => t + (Number(x[k]) || 0), 0);
   // 산출근거 = 망이용요금 산정식 (한전 확정 금액을 넣은 발전소는 확정값 표시)
   const formula = x => x.confirmed ? `한전 확정 (계산값 ${arcWon(x.calcFee)})` : (x.basis || "-");
-  const body = d.plants.map(x => `<tr><td>${rEsc(x.plant)}</td><td>${typ(x.type)}</td><td class="num-t">${kwh(x.supply)}</td><td class="num-t">${arcWon(x.fee)}</td><td class="basis">${rEsc(formula(x))}</td></tr>`).join("");
-  const foot = `<tr class="total"><td>합계</td><td></td><td class="num-t">${kwh(sum("supply"))}</td><td class="num-t">${arcWon(d.total)}</td><td></td></tr>`;
+  const body = d.plants.map(x => `<tr><td>${rEsc(x.plant)}</td><td>${typ(x.type)}</td><td>${kwh(x.supply)}</td><td>${arcWon(x.fee)}</td><td class="basis">${rEsc(formula(x))}</td></tr>`).join("");
+  const foot = `<tr class="total"><td>합계</td><td></td><td>${kwh(sum("supply"))}</td><td>${arcWon(d.total)}</td><td></td></tr>`;
   host.innerHTML = `<div class="card arc-view"><div class="reg-head"><h2>${monthLabel(o.month)} ${rEsc(custName(app) || app)} ${trueUp ? "오차정산" : "가정산"} 망이용요금</h2>
       <div class="row"><button type="button" class="btn secondary" id="exXlsx"${d.plants.length ? "" : " disabled"}>엑셀 다운</button><button type="button" class="btn secondary" id="exClose">닫기</button></div></div>
-    <div class="grid-wrap"><table class="grid ex-detail"><colgroup><col style="width:18%"><col style="width:7%"><col style="width:13%"><col style="width:13%"><col></colgroup><tr><th>발전소</th><th>유형</th><th>공급량</th><th>원</th><th>산출근거</th></tr>${body || `<tr><td colspan="5" class="empty">발전소별 기록이 없습니다.</td></tr>`}${foot}</table></div></div>`;
+    <div class="grid-wrap"><table class="grid ex-detail"><colgroup><col style="width:20%"><col style="width:6%"><col style="width:13%"><col style="width:13%"><col></colgroup><tr><th>발전소</th><th>유형</th><th>공급량</th><th>원</th><th>산출근거</th></tr>${body || `<tr><td colspan="5" class="empty">발전소별 기록이 없습니다.</td></tr>`}${foot}</table></div></div>`;
   document.getElementById("exClose").onclick = () => { exState.open = null; renderExtrasPage(); };
   document.getElementById("exXlsx").onclick = () => exExportExcel(app, o, d, formula);
 }
