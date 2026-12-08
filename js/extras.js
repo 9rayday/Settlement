@@ -45,7 +45,7 @@ function renderExtrasPage() {
   host.innerHTML = `<div class="card"><div class="reg-head"><h2>망이용요금</h2>
       <div class="row"><select id="exApp" style="min-width:220px">${apps.map(a => `<option value="${rEsc(a.app)}"${a.app === app ? " selected" : ""}>${rEsc(a.name)}${a.name !== a.app ? ` (${rEsc(a.app)})` : ""}</option>`).join("")}</select>
         <button type="button" class="btn secondary" id="exPrev"${years.indexOf(y) <= 0 ? " disabled" : ""}>‹</button><b class="arc-year">${y}년</b><button type="button" class="btn secondary" id="exNext"${years.indexOf(y) >= years.length - 1 ? " disabled" : ""}>›</button></div></div>
-      <div class="grid-wrap"><table class="grid ex-table"><colgroup><col style="width:13%"><col style="width:29%"><col style="width:29%"><col style="width:29%"></colgroup><tr><th>월</th><th>가정산</th><th>오차정산</th><th>차이</th></tr>${rows}</table></div></div>
+      <div class="grid-wrap"><table class="grid ex-table"><colgroup><col style="width:16%"><col style="width:28%"><col style="width:28%"><col style="width:28%"></colgroup><tr><th>월</th><th>가정산</th><th>오차정산</th><th>차이</th></tr>${rows}</table></div></div>
     <div id="exViewer"></div>`;
   const sel = document.getElementById("exApp");
   if (sel) sel.onchange = () => { exState.app = sel.value; exState.open = null; renderExtrasPage(); };
