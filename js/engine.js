@@ -219,7 +219,10 @@
     const recTotal = recItems.reduce((t, x) => t + x.amount, 0), recFee = recItems.reduce((t, x) => t + x.fee, 0); // REC 매매금액 · 용역 수수료 (별도)
 
     const supplyBefore = energy + netTotal + fee + recTotal + recFee + cs.taxable;
-    const supplyAfter = supplyBefore + pd.taxable;
+    // 수기 추가 항목 (과세): ctx.extraItems [{ label, amount, note }] — 전월 차액 다음, 공급가액(전월 차액 반영 후)에 포함
+    const extraItems = (ctx.extraItems || []).filter(x => x && (x.label || Number(x.amount))).map(x => ({ label: String(x.label || ""), amount: Math.round(Number(x.amount) || 0), note: String(x.note || "") }));
+    const extraTotal = extraItems.reduce((t, x) => t + x.amount, 0);
+    const supplyAfter = supplyBefore + pd.taxable + extraTotal;
     const vat = {
       energy: E.round(energy * rates.vatRate), network: E.round(netTotal * rates.vatRate),
       fee: E.round(fee * rates.vatRate), rec: E.round(recTotal * rates.vatRate), recFee: E.round(recFee * rates.vatRate), surcharge: E.round(cs.taxable * rates.vatRate), prevDiff: E.round(pd.taxable * rates.vatRate)
@@ -230,7 +233,7 @@
     const penalty = (ctx.penalty && ctx.penalty.amount) || 0; // 계약 위약금 (청구서 차감 방식) — 비과세 차감
     const billTotal = cs.exempt + fund + pd.exempt - penalty;
     return {
-      supplyTotal, energy, energyParts, netByPlant: net, netTotal, fee, recItems, recTotal, recFee, expectedSurcharge, fund,
+      supplyTotal, energy, energyParts, netByPlant: net, netTotal, fee, recItems, recTotal, recFee, extraItems, extraTotal, expectedSurcharge, fund,
       confirmedSurcharge: cs, prevDiff: pd, supplyBefore, supplyAfter, vat, vatTotal, taxInvoice,
       penalty, penaltyLabel: (ctx.penalty && ctx.penalty.label) || "", exemptSubtotal: billTotal, grandTotal: taxInvoice + billTotal,
       loss: { deficitSimple: match.totals.deficitSimple, deficitLoss: match.totals.deficitLoss }

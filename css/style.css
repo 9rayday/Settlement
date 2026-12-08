@@ -768,3 +768,13 @@ table.grid.ex-detail td.basis{ font-size:13px; white-space:nowrap; overflow-x:au
 table.grid.ex-detail td{ padding:8px 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 table.grid.ex-detail tr.total td{ background:#F4F6F9; font-weight:700; }
 table.grid.ex-table th, table.grid.ex-table td, table.grid.ex-detail th, table.grid.ex-detail td, table.grid.ex-detail td.basis{ text-align:center !important; vertical-align:middle !important; }
+
+/* 가정산 추가 항목 (항목 · 금액 · 비고) */
+.bill-extra{ margin-top:12px; padding-top:12px; border-top:1px dashed var(--line); }
+.bill-extra-head{ display:flex; align-items:center; gap:8px; }
+.bill-extra-head label{ font-size:12.5px; font-weight:600; color:var(--sub); }
+.bx-row{ display:flex; gap:6px; margin-top:6px; align-items:center; }
+.bx-row .bx-label{ flex:0 0 260px; }
+.bx-row .bx-amount{ flex:0 0 160px; text-align:right; }
+.bx-row .bx-note{ flex:1 1 auto; min-width:200px; }
+.bx-row .bx-del{ padding:4px 10px; }

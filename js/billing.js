@@ -112,6 +112,7 @@ function provisionalFormHtml() {
       ${fieldHtml("검토일 (수령 후 N영업일 이내)", `<input type="number" id="cfg_review" min="1" max="31" step="1">`)}
       ${fieldHtml("납부기한 (매월 N일)", `<input type="number" id="cfg_pay" min="1" max="31" step="1">`)}
       ${fieldHtml("특이사항", `<input id="bill_note">`)}</div>
+    <div class="bill-extra"><div class="bill-extra-head"><label>추가 항목</label><button type="button" class="btn secondary" id="bxAdd">행 추가</button></div><div id="bxRows"></div></div>
     <div class="rec-bill"><label>REC 청구</label><select id="recBillSel"></select><button class="btn secondary" id="recBillAdd">추가</button><div id="recBillList" class="rec-bill-list"></div></div>
     <div class="row" style="margin-top:10px"><button class="btn accent" id="calcBtn">가정산서 계산</button><span id="cfgStatus" class="status warn" style="background:none"></span></div></div>`;
 }
@@ -234,6 +235,22 @@ function fillProvisionalForm(app, month) {
   $("csRowWrap").style.display = carry ? "none" : "";
   fillBillCfg(app, month);
   fillRecBill(app, month);
+  const bill = Store.get(`bill:${month}:${app}`, null);
+  fillBillExtras((bill && bill.invFull && bill.invFull.extraItems) || []);
+}
+
+/* ---------- 추가 항목 (수기, 과세): 항목 · 금액 · 비고 → 전월 차액 다음, 공급가액(전월 차액 반영 후)에 포함 ---------- */
+function fillBillExtras(items) {
+  const host = $("bxRows"); if (!host) return;
+  const rowHtml = x => `<div class="bx-row"><input class="bx-label" placeholder="항목" value="${esc(x.label || "")}"><input class="bx-amount" type="number" step="1" placeholder="금액 (원)" value="${x.amount == null || x.amount === "" ? "" : x.amount}"><input class="bx-note" placeholder="비고" value="${esc(x.note || "")}"><button type="button" class="btn secondary bx-del" title="삭제">×</button></div>`;
+  host.innerHTML = items.map(rowHtml).join("");
+  const bind = () => host.querySelectorAll(".bx-del").forEach(b => b.onclick = () => { b.closest(".bx-row").remove(); });
+  $("bxAdd").onclick = () => { host.insertAdjacentHTML("beforeend", rowHtml({})); bind(); };
+  bind();
+}
+function readBillExtras() {
+  return Array.from(document.querySelectorAll("#bxRows .bx-row")).map(r => ({ label: r.querySelector(".bx-label").value.trim(), amount: Math.round(Number(r.querySelector(".bx-amount").value) || 0), note: r.querySelector(".bx-note").value.trim() }))
+    .filter(x => x.label || x.amount);
 }
 
 /* ---------- REC 청구: 확정한 초과발전량 REC 정산(recset:)을 가정산서에 추가 ----------
@@ -342,7 +359,8 @@ function runCalc() {
       confirmedSurcharge: { taxable: Number($("cs_taxable").value) || 0, exempt: Number($("cs_exempt").value) || 0 },
       prevDiff: { taxable: Number($("pd_taxable").value) || 0, exempt: Number($("pd_exempt").value) || 0 },
       penalty: typeof penaltyDueGroup === "function" ? penaltyDueGroup(P.app, P.g.month) : null,
-      recItems: recBillItems(P.app)
+      recItems: recBillItems(P.app),
+      extraItems: readBillExtras()
     };
     const carry = Store.get(`carry:${P.g.month}:${P.app}`, null);
     if (carry && (ctx.confirmedSurcharge.taxable !== carry.confirmed.taxable || ctx.confirmedSurcharge.exempt !== carry.confirmed.exempt
@@ -454,7 +472,8 @@ function invoiceHtml(R) {
     row(`${prevM}월 확정 부가정산금 (과세)`, won(inv.confirmedSurcharge.taxable), `${prevM}월 직접PPA 전력거래대금 오차 정산서`),
     row("공급가액 (전월 차액 반영 전)", won(inv.supplyBefore), "전력량요금 + 망이용요금 + 거래수수료" + (inv.recTotal ? " + REC 대금" : "") + (inv.recFee ? " + REC 용역 수수료" : "") + " + 확정 부가정산금 (과세)", "total"),
     row("전월 차액 (과세)", won(inv.prevDiff.taxable), `${prevM}월 직접PPA 전력거래대금 오차 정산서`),
-    row("공급가액 (전월 차액 반영 후)", won(inv.supplyAfter), "공급가액 (전월 차액 반영 전) + 전월 차액 (과세)", "total"),
+    ...(inv.extraItems || []).map(x => row(esc(x.label), won(x.amount), esc(x.note))),
+    row("공급가액 (전월 차액 반영 후)", won(inv.supplyAfter), "공급가액 (전월 차액 반영 전) + 전월 차액 (과세)" + ((inv.extraItems || []).length ? " + " + inv.extraItems.map(x => esc(x.label)).join(" + ") : ""), "total"),
     row("부가가치세", won(inv.vatTotal), "공급가액 (전월 차액 반영 후) × 10%"),
     row("세금계산서 계", won(inv.taxInvoice), "공급가액 (전월 차액 반영 후) + 부가가치세", "total")
   ];
@@ -725,7 +744,7 @@ function runTrueUp() {
     const conf = Engine.invoice(match, R_CTX = { netOverride, unitPrice: P.customer.unitPrice, priceSplits: safeSplits(Registry.priceSplits(P.app, P.g.month, match.supplyByPlant)), demandRegion: P.customer.demandRegion, demandGrid: P.customer.demandGrid, demandNode: P.customer.demandNode, plants: P.plants,
       confirmedSurcharge: (A && A.confirmedSurcharge) || prov.confirmedSurcharge || { taxable: 0, exempt: 0 },
       prevDiff: (A && A.prevDiff) || prov.prevDiff || { taxable: 0, exempt: 0 },
-      penalty: A && A.penalty ? { amount: A.penalty, label: A.penaltyLabel } : null, recItems: A && A.recItems ? A.recItems : [] }, P.rates);
+      penalty: A && A.penalty ? { amount: A.penalty, label: A.penaltyLabel } : null, recItems: A && A.recItems ? A.recItems : [], extraItems: A && A.extraItems ? A.extraItems : [] }, P.rates);
     const diff = Engine.trueUpDiff(prov, conf);
     // 차액 = 비교 결과 + 수기 추가 정산분 (직접 고친 값은 다시 계산하면 덮어씀) → 다음 달 가정산서의 전월 차액
     const exT = Math.round(Number($("ex_taxable").value) || 0), exE = Math.round(Number($("ex_exempt").value) || 0);
@@ -864,6 +883,7 @@ function trueUpHtml(R) {
     line(`${prevM}월 확정 부가정산금 (과세)`, cs.taxable, conf.confirmedSurcharge.taxable),
     line("공급가액 (전월 차액 반영 전)", aVal("supplyBefore"), conf.supplyBefore, { cls: "total" }),
     line("전월 차액 (과세)", pd.taxable, conf.prevDiff.taxable),
+    ...(conf.extraItems || []).map(x => line(esc(x.label), x.amount, x.amount, { note: esc(x.note) })),
     line("공급가액 (전월 차액 반영 후)", aVal("supplyAfter"), conf.supplyAfter, { cls: "total" }),
     ...(exT ? [exLine(`${exLabel} (과세)`, exT)] : []),
     line("부가가치세", aVal("vatTotal"), conf.vatTotal, { note: "공급가액 (전월 차액 반영 후) × 10%" }),
