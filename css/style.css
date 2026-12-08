@@ -769,15 +769,15 @@ table.grid.ex-detail td{ padding:8px 10px; white-space:nowrap; overflow:hidden; 
 table.grid.ex-detail tr.total td{ background:#F4F6F9; font-weight:700; }
 table.grid.ex-table th, table.grid.ex-table td, table.grid.ex-detail th, table.grid.ex-detail td, table.grid.ex-detail td.basis{ text-align:center !important; vertical-align:middle !important; }
 
-/* 가정산 추가 항목 (항목 · 금액 · 비고) — 위 카드(adj-grid)와 같은 3칸 */
-.bill-extra{ margin-top:14px; padding-top:12px; border-top:1px dashed var(--line); }
-.bill-extra-head{ display:flex; align-items:center; gap:10px; }
+/* 가정산 추가 항목 (항목 · 금액 · 비고 · 삭제) */
+.bill-extra{ margin-top:22px; padding-top:16px; border-top:1px solid var(--line); }
+.bill-extra-head{ display:flex; align-items:center; }
 .bill-extra-head label{ font-size:12.5px; font-weight:600; color:var(--sub); }
-.bill-extra-head .bx-add{ width:28px; height:28px; padding:0; font-size:16px; line-height:1; }
-.bx-row{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:8px; align-items:center; }
-.bx-row.bx-head{ margin-top:10px; margin-bottom:-2px; }
+.bill-extra-head .bx-add{ margin-left:10px; width:22px; height:22px; min-height:0; padding:0; font-size:13px; line-height:1; border-radius:5px; }
+.bx-row{ display:grid; grid-template-columns:1fr 1fr 1fr auto; gap:10px; margin-top:8px; align-items:stretch; }
+.bx-row.bx-head{ margin-top:12px; margin-bottom:-2px; align-items:end; }
 .bx-row.bx-head[hidden]{ display:none; }
-.bx-head .adj-label:first-child{ padding-left:40px; }
-.bx-cell{ display:flex; align-items:center; gap:6px; min-width:0; }
-.bx-cell input{ flex:1 1 auto; width:auto; min-width:0; box-sizing:border-box; }
-.bx-cell .bx-del{ flex:0 0 auto; align-self:stretch; width:34px; padding:0; font-size:15px; line-height:1; }
+.bx-row input{ width:100%; min-width:0; box-sizing:border-box; }
+.bx-row .bx-del{ width:38px; height:auto; min-height:0; padding:0; font-size:15px; line-height:1; }
+.bill-extra + .rec-bill{ margin-top:16px; }
+.bx-row.bx-head span:last-child{ width:38px; }
