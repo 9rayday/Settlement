@@ -112,7 +112,7 @@ function provisionalFormHtml() {
       ${fieldHtml("검토일 (수령 후 N영업일 이내)", `<input type="number" id="cfg_review" min="1" max="31" step="1">`)}
       ${fieldHtml("납부기한 (매월 N일)", `<input type="number" id="cfg_pay" min="1" max="31" step="1">`)}
       ${fieldHtml("특이사항", `<input id="bill_note">`)}</div>
-    <div class="bill-extra"><div class="bill-extra-head"><label>추가 항목</label><button type="button" class="btn secondary" id="bxAdd">행 추가</button></div><div id="bxRows"></div></div>
+    <div class="bill-extra"><div class="bill-extra-head"><label>추가 항목</label><button type="button" class="btn secondary bx-add" id="bxAdd" title="추가">+</button></div><div id="bxRows"></div></div>
     <div class="rec-bill"><label>REC 청구</label><select id="recBillSel"></select><button class="btn secondary" id="recBillAdd">추가</button><div id="recBillList" class="rec-bill-list"></div></div>
     <div class="row" style="margin-top:10px"><button class="btn accent" id="calcBtn">가정산서 계산</button><span id="cfgStatus" class="status warn" style="background:none"></span></div></div>`;
 }
@@ -242,7 +242,10 @@ function fillProvisionalForm(app, month) {
 /* ---------- 추가 항목 (수기, 과세): 항목 · 금액 · 비고 → 전월 차액 다음, 공급가액(전월 차액 반영 후)에 포함 ---------- */
 function fillBillExtras(items) {
   const host = $("bxRows"); if (!host) return;
-  const rowHtml = x => `<div class="bx-row"><input class="bx-label" placeholder="항목" value="${esc(x.label || "")}"><input class="bx-amount" type="number" step="1" placeholder="금액 (원)" value="${x.amount == null || x.amount === "" ? "" : x.amount}"><input class="bx-note" placeholder="비고" value="${esc(x.note || "")}"><button type="button" class="btn secondary bx-del" title="삭제">×</button></div>`;
+  const rowHtml = x => `<div class="adj-grid bx-row">
+    <div class="adj-item"><label class="adj-label">항목</label><input class="bx-label" value="${esc(x.label || "")}"></div>
+    <div class="adj-item"><label class="adj-label">금액 (원)</label><input class="bx-amount" type="number" step="1" value="${x.amount == null || x.amount === "" ? "" : x.amount}"></div>
+    <div class="adj-item"><label class="adj-label">비고</label><div class="bx-note-wrap"><input class="bx-note" value="${esc(x.note || "")}"><button type="button" class="btn secondary bx-del" title="삭제">×</button></div></div></div>`;
   host.innerHTML = items.map(rowHtml).join("");
   const bind = () => host.querySelectorAll(".bx-del").forEach(b => b.onclick = () => { b.closest(".bx-row").remove(); });
   $("bxAdd").onclick = () => { host.insertAdjacentHTML("beforeend", rowHtml({})); bind(); };

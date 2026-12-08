@@ -773,8 +773,8 @@ table.grid.ex-table th, table.grid.ex-table td, table.grid.ex-detail th, table.g
 .bill-extra{ margin-top:12px; padding-top:12px; border-top:1px dashed var(--line); }
 .bill-extra-head{ display:flex; align-items:center; gap:8px; }
 .bill-extra-head label{ font-size:12.5px; font-weight:600; color:var(--sub); }
-.bx-row{ display:flex; gap:6px; margin-top:6px; align-items:center; }
-.bx-row .bx-label{ flex:0 0 260px; }
-.bx-row .bx-amount{ flex:0 0 160px; text-align:right; }
-.bx-row .bx-note{ flex:1 1 auto; min-width:200px; }
-.bx-row .bx-del{ padding:4px 10px; }
+.bx-row{ margin-top:6px; }
+.bx-row input{ width:100%; box-sizing:border-box; min-width:0; }
+.bx-note-wrap{ display:flex; gap:6px; align-items:center; }
+.bx-note-wrap .bx-note{ flex:1 1 auto; }
+.bx-note-wrap .bx-del, .bill-extra-head .bx-add{ flex:0 0 auto; width:32px; height:32px; padding:0; font-size:16px; line-height:1; }
