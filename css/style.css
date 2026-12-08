@@ -748,7 +748,6 @@ input, select, textarea, button{ max-width:100%; }
 .arc-bar .reg-head{ margin-bottom:0; }
 .arc-bar h2{ margin:0; }
 .arc-bar #arcMsg{ display:inline-block; margin-top:8px; }
-@media (max-width:720px){ 
 .status.drive-tag{ background:none; padding-left:0; margin-left:6px; }
 .status.drive-tag.busy{ color:var(--sub); }
 .status.drive-tag.done{ color:#1E8E4F; }
