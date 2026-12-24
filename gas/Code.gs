@@ -489,7 +489,8 @@ function sendMail_(body, s) {
   if (!to.length || to.some(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))) throw new Error("이메일 주소가 올바르지 않습니다: " + body.to);
   if (MailApp.getRemainingDailyQuota() < to.length) throw new Error("오늘 메일 발송 한도를 다 썼습니다. 내일 다시 시도하세요.");
   const attachments = (body.files || []).map(f => Utilities.newBlob(Utilities.base64Decode(f.base64), f.mime || "application/octet-stream", driveName_(f.name)));
-  MailApp.sendEmail({ to: to.join(","), subject: String(body.subject || ""), body: String(body.text || ""), attachments });
+  const text = String(body.text || ""), html = '<div style="font-size:14px;line-height:1.7">' + text.split("\n").map(l => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") || "&nbsp;").join("<br>") + "</div>"; // 줄바꿈 그대로 (메일 앱이 임의로 줄을 접지 않게)
+  MailApp.sendEmail({ to: to.join(","), subject: String(body.subject || ""), body: text, htmlBody: html, attachments });
   const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
   try {
     const sh = ensureSheet_(ss_(), SHEET_MAIL_LOG, MAIL_LOG_HEADERS);
