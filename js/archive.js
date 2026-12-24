@@ -183,7 +183,7 @@ function bindArcEdit(o) {
       E.R.fields = { confirmedTotal: n("ae_total"), taxableRatio: Number(v("ae_ratio")), confirmed: { taxable: n("ae_cst"), exempt: n("ae_cse") }, prevDiff: { taxable: n("ae_pdt"), exempt: n("ae_pde") }, note: v("ae_note").trim(), extra: (E.R.fields && E.R.fields.extra) || null };
     } else {
       const c = E.snap.calc, up = v("ae_up") === "" ? null : Number(v("ae_up"));
-      E.snap.calc = genCalcParts({ supply: c.supply, unitPrice: up, feeRate: Number(v("ae_fr")) || 0, adj: { 전월차액: n("ae_a1"), 전월미지급액: n("ae_a2"), 기타정산: n("ae_a3") }, penalty: c.penalty, penaltyLabel: c.penaltyLabel });
+      E.snap.calc = genCalcParts({ supply: c.supply, unitPrice: up, feeRate: Number(v("ae_fr")) || 0, adj: { 전월차액: n("ae_a1"), 전월미지급액: n("ae_a2"), 기타정산: n("ae_a3"), extras: (c.adj || {}).extras || [] }, penalty: c.penalty, penaltyLabel: c.penaltyLabel });
     }
     redrawDoc(o);
   };

@@ -781,3 +781,5 @@ table.grid.ex-table th, table.grid.ex-table td, table.grid.ex-detail th, table.g
 .mail-cfg{ margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
 .mail-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px 12px; }
 .mail-grid input{ width:100%; min-width:0; box-sizing:border-box; height:36px; }
+.bx-row select{ width:100%; min-width:0; box-sizing:border-box; height:36px; }
+#genExtra{ margin-top:16px; }

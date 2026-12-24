@@ -217,6 +217,14 @@ async function buildInvoiceSheet(workbook, ws, plant, meta, grid){
   const m = masterData[plant] || {};
   const calc = calcInvoice(plant);
   const schedule = buildGuaranteeSchedule(plant, grid);
+  // 추가 정산분(수기) 줄: 25행(기타정산) 뒤에 끼워 넣는다. 아래 코드는 원래 행 번호를 그대로 쓰고, ws 가 26행부터 extraN 만큼 밀어 준다.
+  const extras = calc.extras || [], extraN = extras.length, R = r => r <= 25 ? r : r + extraN, realWs = ws;
+  if(extraN) ws = new Proxy(realWs, { get(t, p){
+    if(p === "getCell") return (r, c) => t.getCell(R(r), c);
+    if(p === "getRow") return r => t.getRow(R(r));
+    if(p === "mergeCells") return (r1, c1, r2, c2) => t.mergeCells(R(r1), c1, R(r2), c2);
+    const v = t[p]; return typeof v === "function" ? v.bind(t) : v;
+  }, set(t, p, v){ t[p] = v; return true; } });
 
   // test.xlsx 원본("고지서 양식" 탭)을 직접 열어 실측한 값 그대로 적용.
   ws.getColumn(1).width = 1.58203125;
@@ -309,6 +317,12 @@ async function buildInvoiceSheet(workbook, ws, plant, meta, grid){
   xValue(ws,24,3,"전월 미지급액"); xValue(ws,24,4, calc.adj.전월미지급액||0, moneyFmt);
   xValue(ws,24,5,"( ="); basisCell(24,5); xValue(ws,24,6, 0, {numFmt:'#,##0" 원"'}); xValue(ws,24,7,"-"); basisCell(24,7); xValue(ws,24,8, 0, {numFmt:'#,##0" 원"'});
   xValue(ws,25,3, calc.penalty ? "기타정산·위약금" : "기타정산"); xValue(ws,25,4, (Number(calc.adj.기타정산)||0) + (calc.penalty||0), moneyFmt);
+  extras.forEach((x, i) => { // 기타정산 바로 아래 (실제 행 26+i)
+    const r = 26 + i; realWs.getRow(r).height = CONTENT_ROW_HEIGHT;
+    xValue(realWs,r,3, x.label); xValue(realWs,r,4, x.total, moneyFmt);
+    xValue(realWs,r,5,"( ="); xValue(realWs,r,6, x.amount, {numFmt:'#,##0" 원"'}); xValue(realWs,r,7,"+ VAT"); xValue(realWs,r,8, x.vat, {numFmt:'#,##0" 원"'});
+    realWs.getCell(r,1).border = { left:{style:'thick', color:{argb:XCOLOR.navy}} }; realWs.getCell(r,9).border = { right:{style:'thick', color:{argb:XCOLOR.navy}} };
+  });
   xValue(ws,26,3,"지급금액"); xValue(ws,26,4, calc.payment ?? 0, moneyFmt);
   [17,19,22].forEach(r=> xStyle(ws,r,3,r,4,{font:{bold:true}}));
   xStyle(ws,26,3,26,8,{font:{bold:true, size:11}});
@@ -337,17 +351,17 @@ async function buildInvoiceSheet(workbook, ws, plant, meta, grid){
     if(row.expected==null){
       xValue(ws,r,4,"-");
     } else if(first){
-      ws.getCell(r,4).value = { formula: `K31*${guaranteeHours}*365` };
+      ws.getCell(r,4).value = { formula: `K${R(31)}*${guaranteeHours}*365` };
       xStyle(ws,r,4,r,4,{numFmt:'#,##0.00" kWh"'});
     } else {
-      ws.getCell(r,4).value = { formula: `$D$34-($D$34*0.5%*(J${r}-1))` };
+      ws.getCell(r,4).value = { formula: `$D$${R(34)}-($D$${R(34)}*0.5%*(J${R(r)}-1))` };
       xStyle(ws,r,4,r,4,{numFmt:'#,##0.00" kWh"'});
     }
-    ws.getCell(r,5).value = { formula: `SUM(K${r}:V${r})` };
+    ws.getCell(r,5).value = { formula: `SUM(K${R(r)}:V${R(r)})` };
     xStyle(ws,r,5,r,5,{numFmt:'#,##0.00" kWh"'});
     xValue(ws,r,6,"-"); xValue(ws,r,7,"-");
     xStyle(ws,r,8,r,8,{});
-    if(first){ xValue(ws,r,10, 1); } else { ws.getCell(r,10).value = { formula: `J${r-1}+1` }; xStyle(ws,r,10,r,10,{}); }
+    if(first){ xValue(ws,r,10, 1); } else { ws.getCell(r,10).value = { formula: `J${R(r-1)}+1` }; xStyle(ws,r,10,r,10,{}); }
     (row.monthly||[]).forEach((v,mi)=>{
       xValue(ws,r,11+mi, v!=null ? v : "", {numFmt: v!=null ? "#,##0.00" : undefined});
     });
@@ -396,7 +410,7 @@ async function buildInvoiceSheet(workbook, ws, plant, meta, grid){
   ws.pageSetup = {
     paperSize:9, orientation:'portrait',
     fitToPage:true, fitToWidth:1, fitToHeight:1,
-    printArea:"A1:I59",
+    printArea:`A1:I${59 + extraN}`,
     margins: { left:0.35, right:0.35, top:0.35, bottom:0.35, header:0.15, footer:0.15 },
     horizontalCentered:true, verticalCentered:true
   };

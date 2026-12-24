@@ -30,6 +30,7 @@ function genReset(){
   const p = document.getElementById("genPick"); if(p) p.style.display = "none";
   const st = document.getElementById("genCalcStatus"); if(st){ st.textContent = ""; const t = st.nextElementSibling; if(t && t.classList.contains("drive-tag")) t.remove(); }
   if(typeof mailCfgFill === "function") mailCfgFill(); // 메일 일정: 이 달 저장값을 기본값으로
+  genExtraFill();
   renderInvoicePreview();
 }
 async function genCalculate(){
@@ -40,6 +41,7 @@ async function genCalculate(){
   const label = `${settleMonth.slice(0,4)}.${settleMonth.slice(4)} 계산 완료`;
   try{
     // 금액은 이 브라우저에서 바로 계산 → 결과·정산서를 먼저 보여 주고, 시트 저장은 뒤에서
+    genExtraApply(); // 추가 정산분(수기) → 발전소별 조정값
     genCalcDone = true;
     mergeLocalPerf(); // 이번 달 실적을 계약이행현황·연간보장공급량에 바로 반영
     renderGenResult(); renderInvoicePreview();
@@ -132,10 +134,13 @@ function genCalcParts({ supply, unitPrice, feeRate, adj, penalty, penaltyLabel }
   const fee = Math.round(supply*feeRate);
   const vat2 = Math.round(fee*0.1);
   const subtotal2 = fee+vat2;
+  // 추가 정산분(수기): 공급가액에서 차감 + 부가세 10%도 차감 (+ = 차감, − = 추가 지급)
+  const extras = (adj.extras || []).filter(x => x && Number(x.amount)).map(x => { const amount = Math.round(Number(x.amount)), vat = Math.round(amount*0.1); return { label: String(x.label || "추가 정산분"), amount, vat, total: amount + vat }; });
+  const extraTotal = extras.reduce((t, x) => t + x.total, 0);
   const payment = subtotal1!=null
-    ? subtotal1 - subtotal2 - (Number(adj.전월차액)||0) - (Number(adj.전월미지급액)||0) - (Number(adj.기타정산)||0) - penalty
+    ? subtotal1 - subtotal2 - (Number(adj.전월차액)||0) - (Number(adj.전월미지급액)||0) - (Number(adj.기타정산)||0) - penalty - extraTotal
     : null;
-  return { unitPrice, feeRate, supply, energyFee, supplyValue, vat1, subtotal1, fee, vat2, subtotal2, adj, payment, penalty, penaltyLabel: penaltyLabel || "" };
+  return { unitPrice, feeRate, supply, energyFee, supplyValue, vat1, subtotal1, fee, vat2, subtotal2, adj, extras, extraTotal, payment, penalty, penaltyLabel: penaltyLabel || "" };
 }
 
 /* ============ 정산서 번호: <접두>-<정산월>-<그룹 신청번호>-<그룹 안 일련번호 2자리> ============
@@ -265,7 +270,8 @@ async function buildInvoiceHtml(plant, snap){
     item("계", won(calc.subtotal2), b4(), true),
     item("전월 차액", won(adj.전월차액), basis(won(adj.전월차액), "-", won(0))),
     item("전월 미지급액", won(adj.전월미지급액), basis(won(adj.전월미지급액), "-", won(0))),
-    item(calc.penalty ? "기타정산·위약금" : "기타정산", won((Number(adj.기타정산)||0) + (calc.penalty||0)), b4())
+    item(calc.penalty ? "기타정산·위약금" : "기타정산", won((Number(adj.기타정산)||0) + (calc.penalty||0)), b4()),
+    ...(calc.extras || []).map(x => item(esc(x.label), won(x.total), basis(won(x.amount), "+ VAT", won(x.vat))))
   ];
   return `
   <div class="doc bill gen">
@@ -307,3 +313,36 @@ async function buildInvoiceHtml(plant, snap){
     </div>
   </div>`;
 }
+
+/* ============ 추가 정산분 (수기): 발전소별 항목 · 금액 → 공급가액에서 차감 (VAT 10% 함께) ============ */
+function genExtraRowHtml(x){
+  const e = v => String(v == null ? "" : v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  return `<div class="bx-row ge-row">
+    <div class="adj-item"><label class="adj-label">발전소</label><select class="ge-plant">${plants.map(p => `<option${p === x.plant ? " selected" : ""}>${e(p)}</option>`).join("")}</select></div>
+    <div class="adj-item"><label class="adj-label">항목</label><input class="ge-label" value="${e(x.label)}"></div>
+    <div class="adj-item"><label class="adj-label">원</label><input class="ge-amount" type="number" step="1" value="${x.amount == null ? "" : x.amount}"></div>
+    <button type="button" class="btn secondary bx-del" title="삭제">×</button></div>`;
+}
+function genExtraFill(){
+  const host = document.getElementById("geRows"), box = document.getElementById("genExtra"); if(!host || !box) return;
+  box.style.display = plants.length ? "" : "none";
+  const old = (typeof Store !== "undefined" && settleMonth && (Store.get(`genpay:${settleMonth}`, null) || {}).plants) || {};
+  const items = [];
+  plants.forEach(p => { const a = adjustmentsByPlant[p] || (old[p] && old[p].adj) || {}; (a.extras || []).forEach(x => items.push({ plant: p, label: x.label, amount: x.amount })); });
+  host.innerHTML = items.map(genExtraRowHtml).join("");
+}
+function genExtraRead(){
+  return Array.from(document.querySelectorAll("#geRows .ge-row")).map(r => ({ plant: r.querySelector(".ge-plant").value, label: r.querySelector(".ge-label").value.trim(), amount: Math.round(Number(r.querySelector(".ge-amount").value) || 0) })).filter(x => x.plant && x.amount);
+}
+function genExtraApply(){
+  const old = (typeof Store !== "undefined" && settleMonth && (Store.get(`genpay:${settleMonth}`, null) || {}).plants) || {};
+  const rows = genExtraRead();
+  plants.forEach(p => {
+    const base = adjustmentsByPlant[p] || (old[p] && old[p].adj) || {전월차액:0,전월미지급액:0,기타정산:0};
+    adjustmentsByPlant[p] = Object.assign({}, base, { extras: rows.filter(x => x.plant === p).map(x => ({ label: x.label || "추가 정산분", amount: x.amount })) });
+  });
+}
+document.addEventListener("click", e => {
+  if(e.target && e.target.id === "geAdd"){ const host = document.getElementById("geRows"); if(host) host.insertAdjacentHTML("beforeend", genExtraRowHtml({ plant: selectedPlant || plants[0] })); }
+  const del = e.target && e.target.closest && e.target.closest("#geRows .bx-del"); if(del) del.closest(".ge-row").remove();
+});

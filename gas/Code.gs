@@ -1258,3 +1258,138 @@ function setupKakao() {
     Logger.log(c === "KOE320" ? "정상: REST 키와 Client Secret 확인됨 (2단계 인증 켜짐)" : c === "KOE010" ? "Client Secret 이 틀렸거나 비어 있습니다." : c === "KOE101" ? "REST API 키가 틀렸습니다." : "확인 결과: " + e.message);
   }
 }
+
+/* ============ 텔레그램 알림 (화면 🔔 알림과 같은 판정: js/header.js collectAlerts, js/performance.js perfAlerts) ============
+ * 스크립트 속성: TELEGRAM_TOKEN (BotFather 토큰), TELEGRAM_CHAT_ID (setupTelegram 이 자동 저장)
+ * 처음 1회: 편집기에서 setupTelegram 실행 → 방 ID 저장 + 테스트 메시지 + 평일 오전 9시 트리거 설치
+ * 같은 알림은 한 번만 보낸다 (보낸 알림 ID 는 스크립트 속성 TG_SENT)
+ */
+const TG_NOTICE_DAYS = 7, TG_PERF_DAYS = 30;
+function tgToken_() {
+  const t = String(PropertiesService.getScriptProperties().getProperty("TELEGRAM_TOKEN") || "").trim();
+  if (!t) throw new Error("스크립트 속성 TELEGRAM_TOKEN 이 없습니다.");
+  return t;
+}
+function tgApi_(method, payload) {
+  const r = UrlFetchApp.fetch("https://api.telegram.org/bot" + tgToken_() + "/" + method, payload
+    ? { method: "post", contentType: "application/json", payload: JSON.stringify(payload), muteHttpExceptions: true }
+    : { muteHttpExceptions: true });
+  const j = JSON.parse(r.getContentText() || "{}");
+  if (!j.ok) throw new Error("텔레그램 오류: " + (j.description || r.getResponseCode()));
+  return j.result;
+}
+function tgSend_(text) {
+  const chat = String(PropertiesService.getScriptProperties().getProperty("TELEGRAM_CHAT_ID") || "").trim();
+  if (!chat) throw new Error("방 ID가 없습니다. setupTelegram 을 먼저 실행하세요.");
+  for (let i = 0; i < text.length; i += 4000) tgApi_("sendMessage", { chat_id: chat, text: text.slice(i, i + 4000), disable_web_page_preview: true });
+}
+
+// 편집기에서 1회 실행: 봇이 들어간 방 ID 찾기 → 저장 → 테스트 메시지 → 트리거 설치
+function setupTelegram() {
+  const props = PropertiesService.getScriptProperties();
+  const me = tgApi_("getMe");
+  console.log("봇: @" + me.username + " (" + me.first_name + ")");
+  try { const wh = tgApi_("getWebhookInfo"); if (wh && wh.url) { tgApi_("deleteWebhook"); console.log("웹훅이 걸려 있어 해제했습니다: " + wh.url); } } catch (e) { /* 무시 */ }
+  const ups = tgApi_("getUpdates");
+  console.log("받은 업데이트: " + ups.length + "건");
+  const chats = {};
+  ups.forEach(u => { const m = u.message || u.channel_post || u.my_chat_member || {}; const c = m.chat; if (c) chats[c.id] = c; });
+  const list = Object.values(chats);
+  list.forEach(c => console.log(`방: ${c.title || c.username || c.first_name} (${c.type}) id=${c.id}`));
+  const pick = list.filter(c => c.type === "group" || c.type === "supergroup").pop() || list.pop();
+  if (pick) props.setProperty("TELEGRAM_CHAT_ID", String(pick.id));
+  else if (!props.getProperty("TELEGRAM_CHAT_ID")) throw new Error("방을 찾지 못했습니다. 그룹방에서 /start@" + me.username + " 을 보낸 뒤 바로 다시 실행하세요.");
+  console.log("알림 방 ID: " + props.getProperty("TELEGRAM_CHAT_ID"));
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === "dailyTelegramAlerts").forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger("dailyTelegramAlerts").timeBased().everyDays(1).atHour(9).inTimezone("Asia/Seoul").create();
+  console.log("트리거 설치: 매일 오전 9시 (주말은 건너뜀)");
+  testTelegramAlerts();
+}
+// 지금 알림 목록을 그대로 보내 본다 (보낸 기록에 남기지 않음 → 평일 9시에 정상 발송)
+function testTelegramAlerts() {
+  const list = collectAlertsServer_();
+  tgSend_("[테스트] Settlement 알림 " + list.length + "건\n\n" + (list.length ? tgFormat_(list) : "현재 알림이 없습니다."));
+  console.log("테스트 발송: " + list.length + "건");
+}
+// 트리거: 평일 오전 9시, 아직 안 보낸 알림만
+function dailyTelegramAlerts() {
+  const tz = "Asia/Seoul", dow = Number(Utilities.formatDate(new Date(), tz, "u")); // 1=월 … 7=일
+  if (dow >= 6) return;
+  const props = PropertiesService.getScriptProperties();
+  let sent = []; try { sent = JSON.parse(props.getProperty("TG_SENT") || "[]"); } catch (e) { sent = []; }
+  const all = collectAlertsServer_(), fresh = all.filter(a => sent.indexOf(a.id) < 0);
+  if (!fresh.length) return;
+  tgSend_("Settlement 알림 " + fresh.length + "건\n\n" + tgFormat_(fresh));
+  const now = all.map(a => a.id); // 지금 살아 있는 알림 + 새로 보낸 것만 남긴다 (속성 크기 제한)
+  props.setProperty("TG_SENT", JSON.stringify(sent.filter(id => now.indexOf(id) >= 0).concat(fresh.map(a => a.id)).slice(-500)));
+}
+
+const tgFormat_ = list => list.map(a => a.lines.join("\n")).join("\n\n");
+function collectAlertsServer_() {
+  clearMemo_();
+  const tz = "Asia/Seoul", today = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
+  const str = v => String(v == null ? "" : v).trim(), YMD = /^\d{4}-\d{2}-\d{2}$/;
+  const days = (a, b) => Math.round((new Date(b + "T00:00:00Z") - new Date(a + "T00:00:00Z")) / 86400000);
+  const addM = (ymd, months, off) => { const p = ymd.split("-").map(Number), t = new Date(Date.UTC(p[0], p[1] - 1 + months, 1)); const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); t.setUTCDate(Math.min(p[2], last) + (off || 0)); return t.toISOString().slice(0, 10); };
+  const mOff = (ym, n) => { const t = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(4)) - 1 + n; return Math.floor(t / 12) + String(t % 12 + 1).padStart(2, "0"); };
+  const plants = getMaster_(), customers = getCustomers_(), act = monthlyActuals_();
+  const groupOf = c => c ? (str(c["소비계약신청번호"]) || str(c["KPX신청번호"])) : "";
+  const custKey = c => str(c["계약ID"]) || groupOf(c);
+  const contractsOfApp = app => customers.filter(x => groupOf(x) === str(app) || (str(app) && str(x["KPX신청번호"]) === str(app)));
+  const customerByKey = key => customers.filter(x => custKey(x) === str(key))[0] || null;
+  const plantGroup = m => { if (!m) return ""; const k = str(m["계약ID"]), c = k ? customerByKey(k) : null; if (c) return groupOf(c); const s = str(m["KPX신청번호"]); if (!s) return ""; const b = customers.filter(x => groupOf(x) === s || str(x["KPX신청번호"]) === s)[0]; return b ? groupOf(b) : s; };
+  const plantContract = n => { const m = plants[n]; if (!m) return ""; const k = str(m["계약ID"]); if (k && customerByKey(k)) return k; const l = contractsOfApp(plantGroup(m)); return l.length === 1 ? custKey(l[0]) : ""; };
+  const names = Object.keys(plants);
+  const out = [];
+
+  // 연장통보 마감 · 계약 만료
+  const check = (kind, name, rec) => {
+    if (str(rec["계약상태"]) === "해지") return;
+    const label = kind === "plant" ? "발전소" : "전기사용자", notice = str(rec["연장통보마감일"]), end = str(rec["계약해지일"]);
+    if (YMD.test(notice)) { const d = days(today, notice); if (d >= 0 && d <= TG_NOTICE_DAYS) out.push({ id: `${label}|${name}|연장통보마감일|${notice}`, d, lines: [`[${label}] ${name}`, `연장통보 마감 임박 (${d === 0 ? "오늘" : "D-" + d})`, `마감일 : ${notice}`] }); }
+    if (YMD.test(end) && days(today, end) <= 0) { const d = days(today, end); out.push({ id: `expire|${kind}|${name}|${end}`, d, lines: [`[${label}] ${name}`, `계약 만료${d < 0 ? ` (${-d}일 지남)` : " (오늘)"} · 연장 또는 해지를 선택하세요`, `만료일 : ${end}`] }); }
+  };
+  names.forEach(n => check("plant", n, plants[n]));
+  customers.forEach(r => { const k = custKey(r); check("cust", `${r["수요기업명"]}${k && k !== str(r["수요기업명"]) ? " (" + k + ")" : ""}`, r); });
+
+  // 진행 연차 종료 30일 이내 미달 위험
+  const meetRate = v => { if (v === "" || v == null) return 1; const n = Number(v); return isFinite(n) && n >= 0 ? n / 100 : 1; };
+  const hoursPerDay = v => { v = Number(v); return v > 24 ? v / 365 : v; };
+  const perf = (kind, key, raw) => {
+    const cap = Number(raw["계약용량"]) || 0; let g1 = Number(raw["연간보장공급량"]);
+    if (!(g1 > 0)) { const hrs = (kind === "gen" ? (Number(raw["발전보장시간"]) || DEFAULT_GUARANTEE_HOURS) : hoursPerDay(raw["연간보장시간"])) * 365; g1 = cap > 0 && hrs > 0 ? cap * hrs : 0; }
+    const start = str(raw["계약일자"]), end = str(raw["계약해지일"]);
+    let years = Math.round(Number(raw["계약기간"]) || 0);
+    if (!years && YMD.test(start) && YMD.test(end)) years = Math.max(1, Math.round(days(start, end) / 365.25));
+    if (!YMD.test(start) || !(years > 0) || !(g1 > 0)) return;
+    const decline = raw["연간효율감소"] === "" || raw["연간효율감소"] == null ? 0.5 : Number(raw["연간효율감소"]) || 0, meet = meetRate(raw["이행기준"]);
+    let ps = [key], direct = [key], share = () => 1;
+    if (kind === "cust") {
+      const app = groupOf(raw);
+      ps = names.filter(p => plantGroup(plants[p]) === app && (!plantContract(p) || plantContract(p) === key));
+      direct = names.filter(p => plantContract(p) === key);
+      const endOf = r => str(r["계약해지일"]) || (YMD.test(str(r["계약일자"])) && Number(r["계약기간"]) > 0 ? addM(str(r["계약일자"]), 12 * Math.round(Number(r["계약기간"])), -1) : "");
+      const sibs = contractsOfApp(app).map(r => ({ key: custKey(r), cap: Number(r["계약용량"]) || 0, start: str(r["계약일자"]), end: endOf(r) }));
+      if (sibs.length > 1) share = ym => { const ms = `${ym.slice(0, 4)}-${ym.slice(4)}-01`, me = `${ym.slice(0, 4)}-${ym.slice(4)}-31`; const a = sibs.filter(x => x.cap > 0 && (!x.start || x.start <= me) && (!x.end || x.end >= ms)); const tot = a.reduce((t, x) => t + x.cap, 0); return tot > 0 && a.some(x => x.key === key) ? cap / tot : 0; };
+    }
+    for (let i = 1; i <= years; i++) {
+      const s = addM(start, 12 * (i - 1), 0), e = addM(start, 12 * i, -1);
+      if (!(s <= today && e >= today)) continue;
+      const remain = days(today, e); if (remain > TG_PERF_DAYS) return;
+      const guar = g1 * Math.max(0, 1 - decline / 100 * (i - 1)), sm = start.slice(0, 4) + start.slice(5, 7), lo = mOff(sm, 12 * (i - 1)), hi = mOff(sm, 12 * i - 1);
+      let actual = 0; const seen = {};
+      ps.forEach(p => Object.keys(act[p] || {}).forEach(ym => { if (ym >= lo && ym <= hi) { actual += (Number(act[p][ym].total) || 0) * (direct.indexOf(p) >= 0 ? 1 : share(ym)); seen[ym] = 1; } }));
+      if (actual >= guar * meet) return;
+      const label = kind === "gen" ? "발전소" : "전기사용자", name = kind === "gen" ? key : str(raw["수요기업명"]);
+      // 평균 발전시간 = 실적 ÷ 계약용량 ÷ 실적 있는 달의 날수 (화면 계약이행현황과 같은 기준), 보장 = 보장량 ÷ 계약용량 ÷ 연차 날수
+      const dataDays = Object.keys(seen).reduce((t, ym) => t + new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(4)), 0)).getUTCDate(), 0);
+      const hrs = cap > 0 && dataDays > 0 ? actual / cap / dataDays : null, gh = cap > 0 ? guar / cap / (days(s, e) + 1) : null;
+      const hrsTxt = hrs == null ? "-" : hrs.toFixed(1) + "시간" + (gh ? ` (보장 ${gh.toFixed(1)}시간, ${hrs / gh >= 1 ? "정상" : hrs / gh >= 0.9 ? "경고" : "비정상"})` : "");
+      out.push({ id: `perf|${kind}|${key}|${i}`, d: remain, lines: [`[${label}] ${name}`, `${i}년차 미달 위험 (D-${remain})`, `종료일 : ${e}`, `달성률 : ${Math.round((guar ? actual / guar : 0) * 100)}%`, `평균 발전시간 : ${hrsTxt}`] });
+      return;
+    }
+  };
+  customers.forEach(r => { const k = custKey(r); if (k) perf("cust", k, r); });
+  names.forEach(n => perf("gen", n, plants[n]));
+  return out.sort((a, b) => a.d - b.d);
+}

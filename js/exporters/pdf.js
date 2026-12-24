@@ -78,7 +78,10 @@ async function registerKoreanFont(doc){
 /* ============ 레이아웃 지오메트리 (gas/Code.gs와 동일 수치) ============ */
 function chToPtWidth_(ch){ return Math.round(ch * 7 + 5) * 72 / 96; } // 문자수 → px(엑셀 근사) → pt
 
-function buildInvoiceGeometry_(scheduleLen){
+// extraN: 추가 정산분 줄 수 — 25행(기타정산) 뒤에 끼워 넣고 아래 행은 그만큼 밀린다 (행 번호는 원래 번호로 쓰고 box 가 옮겨 준다)
+function buildInvoiceGeometry_(scheduleLen, extraN){
+  extraN = extraN || 0;
+  const R = r => r <= 25 ? r : r + extraN;
   const PAGE_W = 595.28, PAGE_H = 841.89; // A4, pt
   const MARGIN = 0.35 * 72; // 0.35in
 
@@ -90,6 +93,7 @@ function buildInvoiceGeometry_(scheduleLen){
   const ROW_PT = [7]; // row1
   for(let r=2;r<=totalRows;r++){
     ROW_PT.push(GAP_ROWS.has(r) ? 6.8 : TALL_ROWS.has(r) ? 31 : 23);
+    if(r === 25) for(let i=0;i<extraN;i++) ROW_PT.push(23);
   }
 
   const colPrefix = [0];
@@ -98,7 +102,7 @@ function buildInvoiceGeometry_(scheduleLen){
   ROW_PT.forEach(h=> rowPrefix.push(rowPrefix[rowPrefix.length-1] + h));
 
   const totalW = colPrefix[colPrefix.length-1];
-  const totalH = rowPrefix[59]; // 원본 레이아웃은 항상 59행 기준으로 맞춤(연간보장공급량 길이는 33+len으로 55행 이전에 들어옴)
+  const totalH = rowPrefix[59 + extraN]; // 원본 레이아웃은 항상 59행 기준으로 맞춤(연간보장공급량 길이는 33+len으로 55행 이전에 들어옴)
   const usableW = PAGE_W - 2*MARGIN;
   const usableH = PAGE_H - 2*MARGIN;
   const scale = Math.min(usableW/totalW, usableH/totalH);
@@ -106,6 +110,10 @@ function buildInvoiceGeometry_(scheduleLen){
   const originY = MARGIN + (usableH - totalH*scale)/2;
 
   function box(r1, c1, c2, r2){
+    r2 = R(r2 || r1); r1 = R(r1);
+    return boxP(r1, c1, c2, r2);
+  }
+  function boxP(r1, c1, c2, r2){ // 실제 행 번호 (추가 정산분 줄)
     r2 = r2 || r1;
     return {
       x: originX + scale*colPrefix[c1-1],
@@ -114,7 +122,7 @@ function buildInvoiceGeometry_(scheduleLen){
       h: scale*(rowPrefix[r2] - rowPrefix[r1-1])
     };
   }
-  return { scale, box };
+  return { scale, box, boxP };
 }
 
 /* ============ 셀 드로잉 헬퍼 ============ */
@@ -154,7 +162,8 @@ function pdfCell(doc, box, text, opts){
 async function drawInvoicePdf(doc, ctx){
   const { plant, month, master:m, siteTotals:site, plantAgg:agg, lossRate, calc, schedule } = ctx;
   const adj = calc.adj || {};
-  const geo = buildInvoiceGeometry_(schedule.length);
+  const extras = calc.extras || [];
+  const geo = buildInvoiceGeometry_(schedule.length, extras.length);
   const s = geo.scale;
   const cell = (r1, c1, c2, r2, text, opts)=> pdfCell(doc, geo.box(r1, c1, c2, r2), text, Object.assign({_scale:s}, opts));
   const section = (r1, r2, text)=> cell(r1, 2, 2, r2, text, {bg:PDF_G_DARK, bold:true, color:"#FFFFFF"});
@@ -217,6 +226,10 @@ async function drawInvoicePdf(doc, ctx){
   cell(24,3,3,null,"전월 미지급액"); value(24,4,4, pdfFmtWon(adj.전월미지급액));
   cell(24,5,5,null,"( ="); cell(24,6,6,null, pdfFmtWon(adj.전월미지급액)); cell(24,7,7,null,"-"); cell(24,8,8,null, pdfFmtWon(0));
   cell(25,3,3,null, calc.penalty ? "기타정산·위약금" : "기타정산"); value(25,4,4, pdfFmtWon((Number(adj.기타정산)||0) + (calc.penalty||0)));
+  extras.forEach((x, i) => { // 26행부터 (기타정산 바로 아래)
+    const P = (c1, c2, text) => pdfCell(doc, geo.boxP(26 + i, c1, c2), text, {_scale:s});
+    P(3,3, x.label); P(4,4, pdfFmtWon(x.total)); P(5,5,"( ="); P(6,6, pdfFmtWon(x.amount)); P(7,7,"+ VAT"); P(8,8, pdfFmtWon(x.vat));
+  });
   cell(26,3,3,null,"지급금액",{bold:true,fontSize:11}); value(26,4,4, pdfFmtWon(calc.payment), {bold:true,fontSize:11}); value(26,5,8,null);
 
   // 정산정보
