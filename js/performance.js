@@ -4,7 +4,8 @@
  * 연차 실적 = 실발전량(재생E공급량) + 초과발전량  ← GAS getPerformanceAll (월별실적로그 + 실적그리드 수동값 우선), 연차 = 계약 시작월부터 12개월
  *   발전사업자 = 그 발전소, 전기사용자 = 그룹(KPX 신청번호) 발전소 합계
  *   같은 신청번호에 계약이 여러 건이면 그 달에 유효한 계약끼리 계약용량 비율로 나눈다
- * 미달량 = 보장량 − 실적 (종료된 연차), 미달 위약금 = 미달량 × 연차 기간 가중평균 REC 단가 (js/market.js). 해지 위약금은 방식 정리 후 추가
+ * 이행기준(발전소 등록, 보장량 대비 %, 빈칸 = 100%): 실적 ≥ 보장량 × 이행기준 이면 달성
+ * 미달량 = 이행기준 미달이면 보장량 − 실적 전부 (종료된 연차, 예: 보장 1,000 · 기준 80% · 실적 750 → 미달량 250), 미달 위약금 = 미달량 × 연차 기간 가중평균 REC 단가 (js/market.js). 해지 위약금은 방식 정리 후 추가
  * 처리 방식이 "청구서 차감"이면 연차 종료월 정산서에서 차감한다 (전기사용자 가정산서 / 발전사업자 정산서).
  */
 const PERF_ALERT_DAYS = 30;
@@ -56,6 +57,7 @@ function contractOf(kind, key) {
   }
   return {
     kind, key, app, name: kind === "gen" ? key : rStr(raw["수요기업명"]), cap, g1, decline: raw["연간효율감소"] === "" || raw["연간효율감소"] == null ? 0.5 : num(raw["연간효율감소"]) || 0, /* 빈칸 = 0.5% (시트 대시보드·정산 엑셀과 같게) */ start, end, years,
+    meet: Number(raw["이행기준"]) > 0 ? Number(raw["이행기준"]) / 100 : 1, // 이행기준 (빈칸 = 100%)
     penMethod: rStr(raw["위약금처리방식"]), shareOf,
     plants: kind === "gen" ? [key] : Registry.plantsOfGroup(app).filter(p => !Registry.plantContract(p) || Registry.plantContract(p) === key),
     direct: kind === "gen" ? [key] : Registry.plantsOfContract(key)
@@ -81,7 +83,8 @@ function yearSchedule(c, byPlant) {
     const excess = gen - supply, actual = supply + excess;
     const state = e < today ? "ended" : (s > today ? "future" : "current");
     const totalDays = ymdDays(s, e) + 1, remain = state === "current" ? ymdDays(today, e) : (state === "future" ? totalDays : 0);
-    const met = actual >= guar, short = Math.max(0, guar - actual);
+    // 이행기준 이상이면 달성(위약금 없음), 못 미치면 보장량 전체 대비 부족분이 미달량 (기준까지의 차이만이 아님)
+    const need = guar * (c.meet || 1), met = actual >= need, short = met ? 0 : Math.max(0, guar - actual);
     let status = "예정";
     if (state === "ended") status = met ? "달성" : "미달";
     else if (state === "current") status = met ? "달성" : (remain <= PERF_ALERT_DAYS ? "미달 위험" : "진행중");
@@ -90,7 +93,7 @@ function yearSchedule(c, byPlant) {
     const hours = c.cap > 0 && dataDays > 0 ? actual / c.cap / dataDays : null, guarHours = c.cap > 0 ? guar / c.cap / totalDays : null;
     const rec = state === "ended" && !met && typeof weightedRecMonths === "function" ? weightedRecMonths(lo, hi, weights) : null; // 원/REC
     const penalty = rec != null ? Math.round(short * rec / 1000) : 0; // 1 REC = 1MWh
-    out.push({ n: i, s, e, guar, rec, recMissing: state === "ended" && !met && rec == null, supply, excess, actual, ratio: guar ? actual / guar - 1 : 0, short: state === "ended" ? short : 0,
+    out.push({ n: i, s, e, guar, need, meet: c.meet || 1, rec, recMissing: state === "ended" && !met && rec == null, supply, excess, actual, ratio: guar ? actual / guar - 1 : 0, short: state === "ended" ? short : 0,
       state, status, totalDays, remain, penalty, hours, guarHours, penaltyMonth: e.slice(0, 4) + e.slice(5, 7) });
   }
   return out;
@@ -204,7 +207,7 @@ function renderPerfPage(kind) {
           return `<tr class="perf-row${perfState.open[kind] === c.key ? " active" : ""}" data-key="${rEsc(c.key)}">${head}${period}
             <td>${y.n} / ${c.years}년차</td><td>${bar}</td>
             <td class="num">${mwh(y.guar)}</td><td class="num">${future ? "-" : mwh(y.actual)}</td><td class="num">${future ? "-" : Math.round((y.ratio + 1) * 100) + "%" + hoursTag(y)}</td>
-            <td><span class="perf-badge ${STATUS_CLS[y.status]}">${y.status}</span></td></tr>`;
+            <td><span class="perf-badge ${STATUS_CLS[y.status]}">${y.status}</span>${y.meet < 1 ? ` <span class="perf-sub nw">기준 ${Math.round(y.meet * 100)}%</span>` : ""}</td></tr>`;
         }).join("") : `<tr><td colspan="10" class="empty">없음</td></tr>`}</table></div>
       ${pagerHtml(pk, pg.page, pg.pages)}
       <div id="${kind}PerfDetail"></div></div>`;
@@ -231,7 +234,7 @@ function renderPerfDetail(kind, item) {
         <td class="num">${y.state === "future" ? "-" : pct(y.ratio)}</td><td class="num">${y.short ? mwh(y.short) : "-"}</td>
         <td class="num">${y.rec != null ? Math.round(y.rec).toLocaleString() : (y.recMissing ? '<span class="tag bad">REC 미입력</span>' : "-")}</td>
         <td class="num">${y.penalty ? y.penalty.toLocaleString() + (c.penMethod === "청구서 차감" ? `<div class="perf-sub">${y.penaltyMonth.slice(0, 4)}.${y.penaltyMonth.slice(4)} 정산서 차감</div>` : "") : "-"}</td>
-        <td><span class="perf-badge ${STATUS_CLS[y.status]}">${y.status}</span></td></tr>`).join("")}</table></div></div>`;
+        <td><span class="perf-badge ${STATUS_CLS[y.status]}">${y.status}</span>${y.meet < 1 ? ` <span class="perf-sub nw">기준 ${Math.round(y.meet * 100)}%</span>` : ""}</td></tr>`).join("")}</table></div></div>`;
 }
 
 async function initPerformance() {

@@ -45,6 +45,7 @@ const PLANT_FORM = [
   { k: "발전보장시간", label: "연간보장시간 (h/일)", type: "number", placeholder: "3.4" },
   { k: "연간보장공급량", label: "연간보장공급량 (kWh)", type: "number", calc: true },
   { k: "연간효율감소", label: "연간효율감소 (%/년)", type: "number" },
+  { k: "이행기준", label: "이행기준 (보장량 대비 %)", type: "number", placeholder: "100" },
   { section: "위약금" },
   { info: "미달 위약금", text: "미달량 × 연차 기간 가중평균 REC 단가" },
   { k: "위약금처리방식", label: "처리 방식", type: "select", options: [["", "선택"], ["직접 납부", "직접 납부"], ["청구서 차감", "청구서 청구 (전력대금에서 차감)"]] },
