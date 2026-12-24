@@ -610,7 +610,7 @@ function rebuildDashboard_() {
     const capacity = Number(m["계약용량"]) || 0;
     const hours = Number(m["발전보장시간"]) || DEFAULT_GUARANTEE_HOURS;
     const decline = (m["연간효율감소"] === "" || m["연간효율감소"] == null) ? 0.5 : Number(m["연간효율감소"]) || 0;
-    const meet = Number(m["이행기준"]) > 0 ? Number(m["이행기준"]) / 100 : 1; // 이행기준(보장량 대비 %, 빈칸 = 100%) 이상이면 달성
+    const mv = m["이행기준"], mn = Number(mv), meet = mv === "" || mv == null || !isFinite(mn) || mn < 0 ? 1 : mn / 100; // 이행기준(보장량 대비 %, 빈칸 = 100%, 0 = 이행 의무 없음)
     const startYm = parseYearMonth_(m["계약일자"]);
     let years = Math.round(Number(m["계약기간"]) || 0);
     const endYm = parseYearMonth_(m["계약해지일"]);
