@@ -18,8 +18,8 @@
  * 전기사용자 시트("전기사용자 정보"): CUSTOMER_FIELDS. 탭0 등록 화면이 행 단위로 저장/삭제한다.
  *
  * 권한(appsscript.json oauthScopes, 저장소 gas/appsscript.json 과 같게):
- *   spreadsheets(시트) · script.scriptapp(편집 트리거) · drive(정산서 PDF 드라이브 저장) · script.external_request(카카오톡 인증번호)
- *   권한을 바꾼 뒤에는 편집기에서 setupDrive · setupKakao 를 한 번 실행해 승인하고, 웹앱을 새 버전으로 재배포한다.
+ *   spreadsheets(시트) · script.scriptapp(편집 트리거) · drive(정산서 PDF 드라이브 저장) · script.external_request(카카오톡 인증번호) · script.send_mail(정산서 메일 발송)
+ *   권한을 바꾼 뒤에는 편집기에서 setupDrive · setupKakao · setupMail 을 한 번 실행해 승인하고, 웹앱을 새 버전으로 재배포한다.
  */
 
 const SHEET_ID = "10ulJzwqjxS6Gc-I6HsEtrljYn-OgBJ7q7yuhSY8u4Pg";
@@ -161,7 +161,7 @@ function doPost(e) {
     if (action === "deleteUser") { need_(s, "admin"); return jsonOut_({ ok: true, data: deleteUser_(body, s) }); }
     if (action === "driveUsage") { need_(s, "admin"); return jsonOut_({ ok: true, data: driveUsage_(false) }); }
     if (action === "kakaoUnlink") { need_(s, "admin"); return jsonOut_({ ok: true, data: kakaoUnlink_(body) }); }
-    if (["saveAdjustments", "logPerformance", "savePdfs"].indexOf(action) >= 0) need_(s, "settle");
+    if (["saveAdjustments", "logPerformance", "savePdfs", "sendMail"].indexOf(action) >= 0) need_(s, "settle");
     if (["savePlant", "deletePlant", "saveCustomer", "deleteCustomer"].indexOf(action) >= 0) need_(s, "contract");
     if (action === "saveStore") storeNeed_(s, body.key);
     if (action === "saveStoreMany") { (body.items || []).forEach(it => storeNeed_(s, it && it.key)); return jsonOut_({ ok: true, data: saveStoreMany_(body.items) }); }
@@ -169,6 +169,7 @@ function doPost(e) {
     if (action === "logPerformance") return jsonOut_({ ok: true, data: logPerformance_(body) });
     if (action === "saveStore") return jsonOut_({ ok: true, data: saveStore_(body) });
     if (action === "savePdfs") return jsonOut_({ ok: true, data: savePdfs_(body) });
+    if (action === "sendMail") return jsonOut_({ ok: true, data: sendMail_(body, s) });
     if (action === "savePlant") return jsonOut_({ ok: true, data: upsertRegistryRow_(getSheet_(SHEET_MASTER), MASTER_FIELDS, "발전소명", body.record, body.originalKey, null, body.originalRow) });
     if (action === "deletePlant") return jsonOut_({ ok: true, data: deleteRegistryRow_(getSheet_(SHEET_MASTER), "발전소명", body.key, null, body.row) });
     if (action === "saveCustomer") return jsonOut_({ ok: true, data: upsertRegistryRow_(getSheet_(SHEET_CUSTOMERS), CUSTOMER_FIELDS, "계약ID", body.record, body.originalKey, "KPX신청번호") });
@@ -478,6 +479,31 @@ function savePdfs_(body) {
     return saved;
   } finally { lock.releaseLock(); }
 }
+/* ============ 발전사업자 정산서 메일 발송 (정산 > 발전사업자 > 일괄발송) ============
+ * body: { month, to, subject, text, plants: [발전소명…], files: [{ name, mime, base64 }] }
+ * 보내는 사람 = 이 웹앱을 배포한 구글 계정. 발송 내역은 "메일발송로그" 탭에 남긴다. */
+const SHEET_MAIL_LOG = "메일발송로그";
+const MAIL_LOG_HEADERS = ["발송일시","정산월","발전소명","받는사람","제목","첨부","발송자"];
+function sendMail_(body, s) {
+  const to = String(body.to || "").split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+  if (!to.length || to.some(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))) throw new Error("이메일 주소가 올바르지 않습니다: " + body.to);
+  if (MailApp.getRemainingDailyQuota() < to.length) throw new Error("오늘 메일 발송 한도를 다 썼습니다. 내일 다시 시도하세요.");
+  const attachments = (body.files || []).map(f => Utilities.newBlob(Utilities.base64Decode(f.base64), f.mime || "application/octet-stream", driveName_(f.name)));
+  MailApp.sendEmail({ to: to.join(","), subject: String(body.subject || ""), body: String(body.text || ""), attachments });
+  const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
+  try {
+    const sh = ensureSheet_(ss_(), SHEET_MAIL_LOG, MAIL_LOG_HEADERS);
+    sh.appendRow([now, String(body.month || ""), (body.plants || []).join(", "), to.join(", "), String(body.subject || ""), attachments.map(b => b.getName()).join(", "), s.id]);
+  } catch (e) { /* 기록 실패는 발송에 영향 없음 */ }
+  return { at: now, remaining: MailApp.getRemainingDailyQuota() };
+}
+// 편집기에서 최초 1회 실행: 메일 발송 권한 승인
+function setupMail() {
+  const n = MailApp.getRemainingDailyQuota();
+  console.log("오늘 남은 메일 발송 수: " + n);
+  return n;
+}
+
 // 구글 드라이브 용량 (바이트). 정산서 PDF를 저장할 때마다 갱신해 두고, 권한관리 화면은 저장된 값을 읽는다 (없으면 그때 계산)
 function driveUsage_(refresh) {
   const props = PropertiesService.getScriptProperties(), cached = props.getProperty("DRIVE_USAGE");

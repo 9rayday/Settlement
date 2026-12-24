@@ -778,3 +778,6 @@ table.grid.ex-table th, table.grid.ex-table td, table.grid.ex-detail th, table.g
 .bx-row input{ width:100%; min-width:0; box-sizing:border-box; height:36px; }
 .bx-row .bx-del{ width:36px; height:36px; min-height:0; padding:0; font-size:15px; line-height:1; }
 .bill-extra + .rec-bill{ margin-top:16px; }
+.mail-cfg{ margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
+.mail-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px 12px; }
+.mail-grid input{ width:100%; min-width:0; box-sizing:border-box; height:36px; }

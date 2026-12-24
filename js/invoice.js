@@ -25,10 +25,11 @@ let genCalcDone = false;
 function genReset(){
   genCalcDone = false;
   const btn = document.getElementById("genCalcBtn"); if(btn) btn.disabled = !plants.length;
-  ["exportBtn","pdfBtn","exportAllBtn"].forEach(id => { const b = document.getElementById(id); if(b) b.disabled = true; });
+  ["exportBtn","pdfBtn","exportAllBtn","mailAllBtn"].forEach(id => { const b = document.getElementById(id); if(b) b.disabled = true; });
   const r = document.getElementById("genResult"); if(r) r.innerHTML = "";
   const p = document.getElementById("genPick"); if(p) p.style.display = "none";
   const st = document.getElementById("genCalcStatus"); if(st){ st.textContent = ""; const t = st.nextElementSibling; if(t && t.classList.contains("drive-tag")) t.remove(); }
+  if(typeof mailCfgFill === "function") mailCfgFill(); // 메일 일정: 이 달 저장값을 기본값으로
   renderInvoicePreview();
 }
 async function genCalculate(){
@@ -42,7 +43,7 @@ async function genCalculate(){
     genCalcDone = true;
     mergeLocalPerf(); // 이번 달 실적을 계약이행현황·연간보장공급량에 바로 반영
     renderGenResult(); renderInvoicePreview();
-    ["exportBtn","pdfBtn","exportAllBtn"].forEach(id => { document.getElementById(id).disabled = false; });
+    ["exportBtn","pdfBtn","exportAllBtn","mailAllBtn"].forEach(id => { document.getElementById(id).disabled = false; });
     document.getElementById("genPick").style.display = "flex";
     st.textContent = label + " · 시트 저장 중...";
     await syncPerformanceToGas(); // 월별실적로그·실적그리드 기록, 계약이행현황 갱신, 발전대금 저장(genpay)
@@ -168,7 +169,8 @@ async function saveGenPay(){
       fee: c.fee, subtotal2: c.subtotal2, adj: c.adj, penalty: c.penalty, payment: c.payment, appNo: Registry.plantGroup(masterData[p]),
       feeRate: c.feeRate, supplyValue: c.supplyValue, vat2: c.vat2, penaltyLabel: c.penaltyLabel, docDate: todayYmd() };
   });
-  await Store.set(key, { plants: Object.assign({}, old.plants, out), site: Object.assign({}, siteTotals), savedAt: new Date().toISOString() });
+  const mail = typeof mailCfgRead === "function" ? mailCfgRead() : old.mail; // 메일 일정 (js/mail.js)
+  await Store.set(key, Object.assign({}, old, { plants: Object.assign({}, old.plants, out), site: Object.assign({}, siteTotals), savedAt: new Date().toISOString() }, mail ? { mail } : {}));
   if(typeof renderDashboard === "function") renderDashboard();
 }
 
