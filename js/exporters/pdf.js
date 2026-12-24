@@ -78,9 +78,10 @@ async function registerKoreanFont(doc){
 /* ============ 레이아웃 지오메트리 (gas/Code.gs와 동일 수치) ============ */
 function chToPtWidth_(ch){ return Math.round(ch * 7 + 5) * 72 / 96; } // 문자수 → px(엑셀 근사) → pt
 
-// extraN: 추가 정산분 줄 수 — 25행(기타정산) 뒤에 끼워 넣고 아래 행은 그만큼 밀린다 (행 번호는 원래 번호로 쓰고 box 가 옮겨 준다)
-function buildInvoiceGeometry_(scheduleLen, extraN){
-  extraN = extraN || 0;
+// settleN: 정산내역 줄 수 (16행부터, 지급금액 포함). 기본 양식은 16~26행(11줄) — 줄 수가 다르면 27행 이후가 그만큼 당겨지거나 밀린다
+//   26행 이후는 원래 행 번호로 쓰고 box 가 옮겨 준다. 정산내역 줄은 boxP(실제 행 번호)로 그린다.
+function buildInvoiceGeometry_(scheduleLen, settleN){
+  const extraN = (settleN || 11) - 11;
   const R = r => r <= 25 ? r : r + extraN;
   const PAGE_W = 595.28, PAGE_H = 841.89; // A4, pt
   const MARGIN = 0.35 * 72; // 0.35in
@@ -92,8 +93,8 @@ function buildInvoiceGeometry_(scheduleLen, extraN){
   const totalRows = Math.max(59, lastRow + 1);
   const ROW_PT = [7]; // row1
   for(let r=2;r<=totalRows;r++){
+    if(r >= 16 && r <= 26){ if(r === 16) for(let i=0;i<extraN+11;i++) ROW_PT.push(23); continue; }
     ROW_PT.push(GAP_ROWS.has(r) ? 6.8 : TALL_ROWS.has(r) ? 31 : 23);
-    if(r === 25) for(let i=0;i<extraN;i++) ROW_PT.push(23);
   }
 
   const colPrefix = [0];
@@ -113,7 +114,7 @@ function buildInvoiceGeometry_(scheduleLen, extraN){
     r2 = R(r2 || r1); r1 = R(r1);
     return boxP(r1, c1, c2, r2);
   }
-  function boxP(r1, c1, c2, r2){ // 실제 행 번호 (추가 정산분 줄)
+  function boxP(r1, c1, c2, r2){ // 실제 행 번호 (정산내역 줄)
     r2 = r2 || r1;
     return {
       x: originX + scale*colPrefix[c1-1],
@@ -161,9 +162,8 @@ function pdfCell(doc, box, text, opts){
 /* ============ 본체: gas/Code.gs의 renderInvoicePdf_와 동일한 순서로 이식 ============ */
 async function drawInvoicePdf(doc, ctx){
   const { plant, month, master:m, siteTotals:site, plantAgg:agg, lossRate, calc, schedule } = ctx;
-  const adj = calc.adj || {};
-  const extras = calc.extras || [];
-  const geo = buildInvoiceGeometry_(schedule.length, extras.length);
+  const settle = genSettleRows(calc); // 정산내역 줄 (js/invoice.js)
+  const geo = buildInvoiceGeometry_(schedule.length, settle.rows.length + 1);
   const s = geo.scale;
   const cell = (r1, c1, c2, r2, text, opts)=> pdfCell(doc, geo.box(r1, c1, c2, r2), text, Object.assign({_scale:s}, opts));
   const section = (r1, r2, text)=> cell(r1, 2, 2, r2, text, {bg:PDF_G_DARK, bold:true, color:"#FFFFFF"});
@@ -210,27 +210,14 @@ async function drawInvoicePdf(doc, ctx){
   cell(15,3,3,null,"항목", {bg:PDF_G_DARK, bold:true, color:"#FFFFFF"});
   cell(15,4,4,null,"금액", {bg:PDF_G_DARK, bold:true, color:"#FFFFFF"});
 
-  cell(16,3,3,null,"전력량 요금"); value(16,4,4, pdfFmtWon(calc.energyFee));
-  cell(16,5,5,null,"( ="); cell(16,6,6,null, pdfFmtKwh(calc.supply)); cell(16,7,7,null,"x"); cell(16,8,8,null, pdfFmtUnitPrice(calc.unitPrice));
-  cell(17,3,3,null,"공급가액"); value(17,4,4, pdfFmtWon(calc.supplyValue));
-  cell(18,3,3,null,"부가가치세"); value(18,4,4, pdfFmtWon(calc.vat1));
-  cell(18,5,5,null,"( ="); cell(18,6,6,null, pdfFmtWon(calc.supplyValue)); cell(18,7,7,null,"x"); cell(18,8,8,null,"10.00%");
-  cell(19,3,3,null,"계",{bold:true}); value(19,4,4, pdfFmtWon(calc.subtotal1), {bold:true});
-  cell(20,3,3,null,"거래수수료"); value(20,4,4, pdfFmtWon(calc.fee));
-  cell(20,5,5,null,"( ="); cell(20,6,6,null, pdfFmtKwh(calc.supply)); cell(20,7,7,null,"x"); cell(20,8,8,null, pdfFmtFeeRate(calc.feeRate));
-  cell(21,3,3,null,"부가가치세"); value(21,4,4, pdfFmtWon(calc.vat2));
-  cell(21,5,5,null,"( ="); cell(21,6,6,null, pdfFmtWon(calc.fee)); cell(21,7,7,null,"x"); cell(21,8,8,null,"10.00%");
-  cell(22,3,3,null,"계",{bold:true}); value(22,4,4, pdfFmtWon(calc.subtotal2), {bold:true});
-  cell(23,3,3,null,"전월 차액"); value(23,4,4, pdfFmtWon(adj.전월차액));
-  cell(23,5,5,null,"( ="); cell(23,6,6,null, pdfFmtWon(adj.전월차액)); cell(23,7,7,null,"-"); cell(23,8,8,null, pdfFmtWon(0));
-  cell(24,3,3,null,"전월 미지급액"); value(24,4,4, pdfFmtWon(adj.전월미지급액));
-  cell(24,5,5,null,"( ="); cell(24,6,6,null, pdfFmtWon(adj.전월미지급액)); cell(24,7,7,null,"-"); cell(24,8,8,null, pdfFmtWon(0));
-  cell(25,3,3,null, calc.penalty ? "기타정산·위약금" : "기타정산"); value(25,4,4, pdfFmtWon((Number(adj.기타정산)||0) + (calc.penalty||0)));
-  extras.forEach((x, i) => { // 26행부터 (기타정산 바로 아래)
-    const P = (c1, c2, text) => pdfCell(doc, geo.boxP(26 + i, c1, c2), text, {_scale:s});
-    P(3,3, x.label); P(4,4, pdfFmtWon(x.total)); P(5,5,"( ="); P(6,6, pdfFmtWon(x.amount)); P(7,7,"+ VAT"); P(8,8, pdfFmtWon(x.vat));
+  const fmtB = ([v, t]) => v == null ? "-" : t === "kwh" ? pdfFmtKwh(v) : t === "price" ? pdfFmtUnitPrice(v) : t === "rate" ? pdfFmtFeeRate(v) : t === "pct" ? "10.00%" : pdfFmtWon(v);
+  settle.rows.forEach((x, i) => { // 16행부터 (실제 행)
+    const P = (c1, c2, text, o) => pdfCell(doc, geo.boxP(16 + i, c1, c2), text, Object.assign({_scale:s}, o));
+    const o = x.bold ? {bold:true} : {};
+    P(3,3, x.label, o); P(4,4, pdfFmtWon(x.amount), o);
+    if(x.basis){ P(5,5,"( ="); P(6,6, fmtB(x.basis[0])); P(7,7, x.basis[1]); P(8,8, fmtB(x.basis[2])); } else P(5,8, null);
   });
-  cell(26,3,3,null,"지급금액",{bold:true,fontSize:11}); value(26,4,4, pdfFmtWon(calc.payment), {bold:true,fontSize:11}); value(26,5,8,null);
+  cell(26,3,3,null,"지급금액",{bold:true,fontSize:11}); value(26,4,4, pdfFmtWon(settle.payment), {bold:true,fontSize:11}); value(26,5,8,null);
 
   // 정산정보
   section(28, 31, "정산\n정보");

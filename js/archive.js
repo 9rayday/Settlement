@@ -159,7 +159,7 @@ function arcEditForm(o, R, snap) {
       + plants.map((p, i) => `<div class="adj-item"><label class="adj-label">확정 망이용요금 · ${rEsc(p)}</label><input id="ae_nc${i}" data-plant="${rEsc(p)}" class="ae-nc" type="number" step="1" placeholder="계산값 ${R.conf.netByPlant[p].calcFee != null ? R.conf.netByPlant[p].calcFee : R.conf.netByPlant[p].fee}" value="${R.netOverride[p] == null ? "" : R.netOverride[p]}"></div>`).join("");
   } else {
     const c = snap.calc, a = c.adj || {};
-    body = f("계약단가 (원/kWh)", "ae_up", c.unitPrice) + f("거래수수료 (원/kWh)", "ae_fr", c.feeRate) + f("전월 차액", "ae_a1", a.전월차액) + f("전월 미지급액", "ae_a2", a.전월미지급액) + f("기타정산", "ae_a3", a.기타정산);
+    body = f("계약단가 (원/kWh)", "ae_up", c.unitPrice) + f("거래수수료 (원/kWh)", "ae_fr", c.feeRate);
   }
   return `<div class="arc-edit"><div class="adj-grid">${body}</div>
     <div class="row" style="margin-top:8px"><button type="button" class="btn accent" id="arcSave">저장하고 반영</button><button type="button" class="btn secondary" id="arcCancel">취소</button>
@@ -183,7 +183,7 @@ function bindArcEdit(o) {
       E.R.fields = { confirmedTotal: n("ae_total"), taxableRatio: Number(v("ae_ratio")), confirmed: { taxable: n("ae_cst"), exempt: n("ae_cse") }, prevDiff: { taxable: n("ae_pdt"), exempt: n("ae_pde") }, note: v("ae_note").trim(), extra: (E.R.fields && E.R.fields.extra) || null };
     } else {
       const c = E.snap.calc, up = v("ae_up") === "" ? null : Number(v("ae_up"));
-      E.snap.calc = genCalcParts({ supply: c.supply, unitPrice: up, feeRate: Number(v("ae_fr")) || 0, adj: { 전월차액: n("ae_a1"), 전월미지급액: n("ae_a2"), 기타정산: n("ae_a3"), extras: (c.adj || {}).extras || [] }, penalty: c.penalty, penaltyLabel: c.penaltyLabel });
+      E.snap.calc = genCalcParts({ supply: c.supply, unitPrice: up, feeRate: Number(v("ae_fr")) || 0, adj: { extras: (c.adj || {}).extras || [] }, penalty: c.penalty, penaltyLabel: c.penaltyLabel });
     }
     redrawDoc(o);
   };

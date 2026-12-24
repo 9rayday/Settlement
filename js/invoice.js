@@ -119,28 +119,47 @@ function calcInvoice(plant){
   const m = masterData[plant] || {};
   const unitPrice = (m["계약단가"]!==undefined && m["계약단가"]!=="" && m["계약단가"]!==null) ? Number(m["계약단가"]) : null;
   const feeRate = (m["수수료율"]!==undefined && m["수수료율"]!=="" && m["수수료율"]!==null) ? Number(m["수수료율"]) : DEFAULT_FEE_RATE;
-  const adj = adjustmentsByPlant[plant] || {전월차액:0,전월미지급액:0,기타정산:0};
+  const adj = adjustmentsByPlant[plant] || {};
   // 계약 위약금 (연간보장공급량 미달, 처리 방식 "청구서 차감") — js/performance.js
   const pen = (typeof penaltyDue === "function" && settleMonth) ? penaltyDue("gen", plant, settleMonth) : {amount:0, label:""};
   return genCalcParts({ supply: a.supply, unitPrice, feeRate, adj, penalty: pen.amount, penaltyLabel: pen.label });
 }
-// 발전사업자 정산 금액 (정산서 보관함에서 수정할 때도 같은 계산)
+// 발전사업자 정산 금액 (정산서 보관함에서 수정할 때도 같은 계산) — 정산서 엑셀 양식과 같은 순서
+//   공급가액 = 전력량 요금 − 거래수수료, 부가세 = 공급가액 × 10%, 계
+//   추가 정산분(수기)·위약금이 있으면: 공급가액(반영 후) = 공급가액 − 차감액, 부가세(반영 후) = × 10%, 지급금액 = 합
+//   subtotal1 / subtotal2 (전력량요금·거래수수료 각각 VAT 포함)는 대시보드·결과표 표시용
 function genCalcParts({ supply, unitPrice, feeRate, adj, penalty, penaltyLabel }){
-  adj = adj || {전월차액:0,전월미지급액:0,기타정산:0}; penalty = Number(penalty) || 0;
+  adj = adj || {}; penalty = Number(penalty) || 0;
   const energyFee = unitPrice!=null ? Math.round(supply*unitPrice) : null;
-  const supplyValue = energyFee;
+  const fee = Math.round(supply*feeRate), vat2 = Math.round(fee*0.1), subtotal2 = fee+vat2;
+  const subtotal1 = energyFee!=null ? energyFee + Math.round(energyFee*0.1) : null;
+  const supplyValue = energyFee!=null ? energyFee - fee : null;
   const vat1 = supplyValue!=null ? Math.round(supplyValue*0.1) : null;
-  const subtotal1 = supplyValue!=null ? supplyValue+vat1 : null;
-  const fee = Math.round(supply*feeRate);
-  const vat2 = Math.round(fee*0.1);
-  const subtotal2 = fee+vat2;
-  // 추가 정산분(수기): 공급가액에서 차감 + 부가세 10%도 차감 (+ = 차감, − = 추가 지급)
-  const extras = (adj.extras || []).filter(x => x && Number(x.amount)).map(x => { const amount = Math.round(Number(x.amount)), vat = Math.round(amount*0.1); return { label: String(x.label || "추가 정산분"), amount, vat, total: amount + vat }; });
-  const extraTotal = extras.reduce((t, x) => t + x.total, 0);
-  const payment = subtotal1!=null
-    ? subtotal1 - subtotal2 - (Number(adj.전월차액)||0) - (Number(adj.전월미지급액)||0) - (Number(adj.기타정산)||0) - penalty - extraTotal
-    : null;
-  return { unitPrice, feeRate, supply, energyFee, supplyValue, vat1, subtotal1, fee, vat2, subtotal2, adj, extras, extraTotal, payment, penalty, penaltyLabel: penaltyLabel || "" };
+  const total = supplyValue!=null ? supplyValue + vat1 : null;
+  const extras = (adj.extras || []).filter(x => x && Number(x.amount)).map(x => ({ label: String(x.label || "추가 정산분"), amount: Math.round(Number(x.amount)) }));
+  const deductions = extras.concat(penalty ? [{ label: "위약금" + (penaltyLabel ? ` (${penaltyLabel})` : ""), amount: penalty }] : []);
+  const deductTotal = deductions.reduce((t, x) => t + x.amount, 0);
+  const supplyAfter = supplyValue!=null ? supplyValue - deductTotal : null;
+  const vatAfter = supplyAfter!=null ? Math.round(supplyAfter*0.1) : null;
+  const payment = supplyValue==null ? null : deductions.length ? supplyAfter + vatAfter : total;
+  return { unitPrice, feeRate, supply, energyFee, fee, supplyValue, vat1, total, subtotal1, vat2, subtotal2, adj: { extras }, extras, deductions, deductTotal, supplyAfter, vatAfter, payment, penalty, penaltyLabel: penaltyLabel || "", v: 2 };
+}
+// 정산내역 표의 줄 (화면·PDF·엑셀 공통). basis: [[값, 형식], 연산, [값, 형식]]  형식: kwh | won | price | rate | pct
+function genSettleRows(calc){
+  const c = calc && calc.v === 2 ? calc : genCalcParts({ supply: calc.supply, unitPrice: calc.unitPrice, feeRate: calc.feeRate, adj: calc.adj, penalty: calc.penalty, penaltyLabel: calc.penaltyLabel }); // 예전 저장분도 같은 양식으로
+  const rows = [
+    { label: "전력량 요금", amount: c.energyFee, basis: [[c.supply, "kwh"], "x", [c.unitPrice, "price"]] },
+    { label: "거래수수료", amount: -c.fee, basis: [[c.supply, "kwh"], "x", [c.feeRate, "rate"]] },
+    { label: "공급가액", amount: c.supplyValue, bold: true },
+    { label: "부가가치세", amount: c.vat1, basis: [[c.supplyValue, "won"], "x", [0.1, "pct"]] },
+    { label: "계", amount: c.total, bold: true }
+  ];
+  if(c.deductions.length){
+    c.deductions.forEach(x => rows.push({ label: x.label, amount: x.amount }));
+    rows.push({ label: "공급가액 (초과정산 반영 후)", amount: c.supplyAfter, basis: [[c.supplyValue, "won"], "-", [c.deductTotal, "won"]], bold: true });
+    rows.push({ label: "부가가치세 (초과정산 반영 후)", amount: c.vatAfter, basis: [[c.supplyAfter, "won"], "x", [0.1, "pct"]] });
+  }
+  return { rows, payment: c.payment };
 }
 
 /* ============ 정산서 번호: <접두>-<정산월>-<그룹 신청번호>-<그룹 안 일련번호 2자리> ============
@@ -260,19 +279,9 @@ async function buildInvoiceHtml(plant, snap){
   const basis = (x, op, y) => td("( =") + td(x) + td(op) + td(y);
   const b4 = () => td("") + td("") + td("") + td("");
   const item = (l, amt, rest, bold) => `<tr${bold ? ' class="total"' : ""}>${td(l)}${td(amt, { cls: "num" })}${rest}</tr>`;
-  const rows = [
-    item("전력량 요금", won(calc.energyFee), basis(kwh(calc.supply), "x", pdfFmtUnitPrice(calc.unitPrice))),
-    item("공급가액", won(calc.supplyValue), b4()),
-    item("부가가치세", won(calc.vat1), basis(won(calc.supplyValue), "x", "10.00%")),
-    item("계", won(calc.subtotal1), b4(), true),
-    item("거래수수료", won(calc.fee), basis(kwh(calc.supply), "x", pdfFmtFeeRate(calc.feeRate))),
-    item("부가가치세", won(calc.vat2), basis(won(calc.fee), "x", "10.00%")),
-    item("계", won(calc.subtotal2), b4(), true),
-    item("전월 차액", won(adj.전월차액), basis(won(adj.전월차액), "-", won(0))),
-    item("전월 미지급액", won(adj.전월미지급액), basis(won(adj.전월미지급액), "-", won(0))),
-    item(calc.penalty ? "기타정산·위약금" : "기타정산", won((Number(adj.기타정산)||0) + (calc.penalty||0)), b4()),
-    ...(calc.extras || []).map(x => item(esc(x.label), won(x.total), basis(won(x.amount), "+ VAT", won(x.vat))))
-  ];
+  const fmtB = ([v, t]) => v == null ? "-" : t === "kwh" ? kwh(v) : t === "price" ? pdfFmtUnitPrice(v) : t === "rate" ? pdfFmtFeeRate(v) : t === "pct" ? "10.00%" : won(v);
+  const settle = genSettleRows(calc);
+  const rows = settle.rows.map(r => item(esc(r.label), won(r.amount), r.basis ? basis(fmtB(r.basis[0]), r.basis[1], fmtB(r.basis[2])) : b4(), r.bold));
   return `
   <div class="doc bill gen">
     <div class="doc-header bill-head"><img src="assets/logo.jpg" alt="한화 신한 테라와트아워" class="doc-logo">
@@ -292,7 +301,7 @@ async function buildInvoiceHtml(plant, snap){
     <table class="doc-table">${COLS}
       <tr>${sec(rows.length + 2, "정산<br>내역")}${td("항목", { cls: "label-dark" })}${td("금액", { cls: "label-dark" })}${td("산출 근거", { span: 4, cls: "label-dark" })}</tr>
       ${rows.join("")}
-      <tr class="pay">${td("지급금액")}${td(won(calc.payment), { cls: "num" })}${td("", { span: 4 })}</tr>
+      <tr class="pay">${td("지급금액")}${td(won(settle.payment), { cls: "num" })}${td("", { span: 4 })}</tr>
     </table>
     <table class="doc-table">${COLS}
       <tr>${sec(4, "정산<br>정보")}${lab("사업자명 (대표자명)")}${val(BUYER.bizName)}${lab("사업자등록번호")}${val(BUYER.bizRegNo)}</tr>
@@ -338,7 +347,7 @@ function genExtraApply(){
   const old = (typeof Store !== "undefined" && settleMonth && (Store.get(`genpay:${settleMonth}`, null) || {}).plants) || {};
   const rows = genExtraRead();
   plants.forEach(p => {
-    const base = adjustmentsByPlant[p] || (old[p] && old[p].adj) || {전월차액:0,전월미지급액:0,기타정산:0};
+    const base = adjustmentsByPlant[p] || (old[p] && old[p].adj) || {};
     adjustmentsByPlant[p] = Object.assign({}, base, { extras: rows.filter(x => x.plant === p).map(x => ({ label: x.label || "추가 정산분", amount: x.amount })) });
   });
 }

@@ -217,8 +217,8 @@ async function buildInvoiceSheet(workbook, ws, plant, meta, grid){
   const m = masterData[plant] || {};
   const calc = calcInvoice(plant);
   const schedule = buildGuaranteeSchedule(plant, grid);
-  // 추가 정산분(수기) 줄: 25행(기타정산) 뒤에 끼워 넣는다. 아래 코드는 원래 행 번호를 그대로 쓰고, ws 가 26행부터 extraN 만큼 밀어 준다.
-  const extras = calc.extras || [], extraN = extras.length, R = r => r <= 25 ? r : r + extraN, realWs = ws;
+  // 정산내역 줄(16행부터, js/invoice.js genSettleRows)은 실제 행에 쓰고, 지급금액(원래 26행) 이후는 ws 가 줄 수 차이만큼 옮겨 준다
+  const settle = genSettleRows(calc), extraN = settle.rows.length + 1 - 11, R = r => r <= 25 ? r : r + extraN, realWs = ws;
   if(extraN) ws = new Proxy(realWs, { get(t, p){
     if(p === "getCell") return (r, c) => t.getCell(R(r), c);
     if(p === "getRow") return r => t.getRow(R(r));
@@ -299,32 +299,17 @@ async function buildInvoiceSheet(workbook, ws, plant, meta, grid){
   [[15,3,"항목"],[15,4,"금액"],[15,5,"산출 근거"]].forEach(([r,c,t])=> xValue(ws,r,c,t,{bg:XCOLOR.dark, font:{bold:true, color:{argb:XCOLOR.white}}}));
 
   const moneyFmt = { numFmt:'#,##0" 원"', align:{horizontal:'center'} };
-  const basisCell = (r,c)=> xStyle(ws,r,c,r,c,{align:{horizontal:'center'}});
-  // "( = / [값] / x / [단가·요율]" 4칸 산출근거 구조 — test.xlsx와 동일, 단위는 표시형식으로 붙인다
-  xValue(ws,16,3,"전력량 요금"); xValue(ws,16,4, calc.energyFee ?? 0, moneyFmt);
-  xValue(ws,16,5,"( ="); basisCell(16,5); ws.getCell(16,6).value = { formula: "G12" }; xStyle(ws,16,6,16,6,{numFmt:'#,##0.00" kWh"'}); xValue(ws,16,7,"x"); basisCell(16,7); xValue(ws,16,8, calc.unitPrice ?? 0, {numFmt:'0.0" 원/KWh"'});
-  xValue(ws,17,3,"공급가액"); xValue(ws,17,4, calc.supplyValue ?? 0, moneyFmt);
-  xValue(ws,18,3,"부가가치세"); xValue(ws,18,4, calc.vat1 ?? 0, moneyFmt);
-  xValue(ws,18,5,"( ="); basisCell(18,5); ws.getCell(18,6).value = { formula: "D17" }; xStyle(ws,18,6,18,6,{numFmt:'#,##0" 원"'}); xValue(ws,18,7,"x"); basisCell(18,7); xValue(ws,18,8, 0.1, {numFmt:"0.00%"});
-  xValue(ws,19,3,"계"); xValue(ws,19,4, calc.subtotal1 ?? 0, moneyFmt);
-  xValue(ws,20,3,"거래수수료"); xValue(ws,20,4, calc.fee, moneyFmt);
-  xValue(ws,20,5,"( ="); basisCell(20,5); ws.getCell(20,6).value = { formula: "F16" }; xStyle(ws,20,6,20,6,{numFmt:'#,##0.00" kWh"'}); xValue(ws,20,7,"x"); basisCell(20,7); xValue(ws,20,8, calc.feeRate, {numFmt:'0.0000" 원/KWh"'});
-  xValue(ws,21,3,"부가가치세"); xValue(ws,21,4, calc.vat2, moneyFmt);
-  xValue(ws,21,5,"( ="); basisCell(21,5); ws.getCell(21,6).value = { formula: "D20" }; xStyle(ws,21,6,21,6,{numFmt:'#,##0" 원"'}); xValue(ws,21,7,"x"); basisCell(21,7); xValue(ws,21,8, 0.1, {numFmt:"0.00%"});
-  xValue(ws,22,3,"계"); xValue(ws,22,4, calc.subtotal2, moneyFmt);
-  xValue(ws,23,3,"전월 차액"); xValue(ws,23,4, calc.adj.전월차액||0, moneyFmt);
-  xValue(ws,23,5,"( ="); basisCell(23,5); xValue(ws,23,6, 0, {numFmt:'#,##0" 원"'}); xValue(ws,23,7,"-"); basisCell(23,7); xValue(ws,23,8, 0, {numFmt:'#,##0" 원"'});
-  xValue(ws,24,3,"전월 미지급액"); xValue(ws,24,4, calc.adj.전월미지급액||0, moneyFmt);
-  xValue(ws,24,5,"( ="); basisCell(24,5); xValue(ws,24,6, 0, {numFmt:'#,##0" 원"'}); xValue(ws,24,7,"-"); basisCell(24,7); xValue(ws,24,8, 0, {numFmt:'#,##0" 원"'});
-  xValue(ws,25,3, calc.penalty ? "기타정산·위약금" : "기타정산"); xValue(ws,25,4, (Number(calc.adj.기타정산)||0) + (calc.penalty||0), moneyFmt);
-  extras.forEach((x, i) => { // 기타정산 바로 아래 (실제 행 26+i)
-    const r = 26 + i; realWs.getRow(r).height = CONTENT_ROW_HEIGHT;
-    xValue(realWs,r,3, x.label); xValue(realWs,r,4, x.total, moneyFmt);
-    xValue(realWs,r,5,"( ="); xValue(realWs,r,6, x.amount, {numFmt:'#,##0" 원"'}); xValue(realWs,r,7,"+ VAT"); xValue(realWs,r,8, x.vat, {numFmt:'#,##0" 원"'});
+  const XF = { kwh:'#,##0.00" kWh"', won:'#,##0" 원"', price:'0.0" 원/KWh"', rate:'0.0000" 원/KWh"', pct:"0.00%" };
+  settle.rows.forEach((x, i) => {
+    const r = 16 + i, f = x.bold ? {font:{bold:true}} : {};
+    realWs.getRow(r).height = CONTENT_ROW_HEIGHT;
+    xValue(realWs,r,3, x.label, f); xValue(realWs,r,4, x.amount ?? 0, Object.assign({}, moneyFmt, f));
+    if(x.basis){
+      xValue(realWs,r,5,"( ="); xValue(realWs,r,6, x.basis[0][0] ?? 0, {numFmt: XF[x.basis[0][1]]}); xValue(realWs,r,7, x.basis[1]); xValue(realWs,r,8, x.basis[2][0] ?? 0, {numFmt: XF[x.basis[2][1]]});
+    } else { xStyle(realWs,r,5,r,8,{}); realWs.mergeCells(r,5,r,8); }
     realWs.getCell(r,1).border = { left:{style:'thick', color:{argb:XCOLOR.navy}} }; realWs.getCell(r,9).border = { right:{style:'thick', color:{argb:XCOLOR.navy}} };
   });
-  xValue(ws,26,3,"지급금액"); xValue(ws,26,4, calc.payment ?? 0, moneyFmt);
-  [17,19,22].forEach(r=> xStyle(ws,r,3,r,4,{font:{bold:true}}));
+  xValue(ws,26,3,"지급금액"); xValue(ws,26,4, settle.payment ?? 0, moneyFmt);
   xStyle(ws,26,3,26,8,{font:{bold:true, size:11}});
   ws.mergeCells(26,5,26,8);
 
