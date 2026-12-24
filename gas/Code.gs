@@ -260,6 +260,8 @@ function upsertRegistryRow_(sheet, fields, keyField, record, originalKey, legacy
     const colOf = f => header.findIndex(h => normalizeKey_(h) === normalizeKey_(f));
     const missing = fields.filter(f => colOf(f) < 0);
     if (missing.length) {
+      const room = sheet.getMaxColumns() - header.length; // 시트 열이 꽉 차 있으면 먼저 늘린다 (범위가 시트 밖이면 저장 오류)
+      if (room < missing.length) sheet.insertColumnsAfter(sheet.getMaxColumns(), missing.length - room);
       sheet.getRange(1, header.length + 1, 1, missing.length).setValues([missing]).setFontWeight("bold");
       header = header.concat(missing);
     }
