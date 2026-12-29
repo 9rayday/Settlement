@@ -34,7 +34,18 @@ async function gasGet(action, params){
   }
 }
 
+// 테스터 계정: 저장·발송 요청은 서버로 보내지 않고 성공한 것처럼 돌려준다 (화면 결과만 확인, 새로고침하면 사라짐)
+const TESTER_PASS_ = ["me", "driveUsage"];
+function testerFake_(action){
+  if(typeof isTester !== "function" || !isTester() || TESTER_PASS_.includes(action)) return undefined;
+  console.info(`[테스트 모드] ${action} 저장하지 않음`);
+  if(action === "sendMail") return { at: new Date().toISOString().slice(0, 19).replace("T", " ") + " (테스트, 발송 안 함)", remaining: 0 };
+  if(action === "savePdfs") return [];
+  if(action === "logPerformance") return { performance: typeof perfState !== "undefined" ? perfState.rows : null };
+  return { test: true };
+}
 async function gasPost(action, body){
+  const fake = testerFake_(action); if(fake !== undefined) return fake;
   if(!gasConfigured_()){
     console.warn(`[api] GAS_WEBAPP_URL이 설정되지 않아 ${action} 호출을 건너뜁니다.`);
     return null;
@@ -122,6 +133,7 @@ async function authPost(payload){
 
 // 저장/삭제처럼 실패 사유(중복 키 등)를 화면에 보여줘야 하는 POST 용. {ok, data, error} 를 그대로 돌려준다.
 async function gasCall(action, body){
+  const fake = testerFake_(action); if(fake !== undefined) return { ok:true, data: fake };
   if(!gasConfigured_()) return { ok:false, error:"GAS 연결이 설정되지 않았습니다." };
   try{
     const res = await fetch(GAS_WEBAPP_URL, {

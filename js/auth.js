@@ -1,7 +1,8 @@
 /* ============ 로그인 게이트 · 권한 ============
  * 로그인하면 GAS가 토큰(6시간, 사용할 때마다 연장)과 권한을 준다. 모든 조회·저장은 서버에서 토큰과 권한을 확인한다
  * (gas/Code.gs session_/need_). 화면의 메뉴 숨김·버튼 막기는 편의용이고 실제 차단은 서버가 한다.
- * 권한: 관리자(전체 + 계정관리) / 정산담당자(settle) / 실무담당자(contract + settle) / 조회(권한 없음)
+ * 권한: 관리자(전체 + 계정관리) / 정산담당자(settle) / 실무담당자(contract + settle) / 테스터 / 조회(권한 없음)
+ * 테스터: 화면에서는 계정관리 외 모든 기능을 쓸 수 있지만 저장·발송은 이 탭 안에서만 흉내 낸다 (js/api.js, js/store.js). 서버도 저장을 막는다.
  * 로그인 상태는 sessionStorage 에만 있어 탭을 새로 열면 다시 로그인해야 한다.
  */
 const AUTH_KEY = "settlement_auth";
@@ -14,7 +15,8 @@ function isAuthed(){
   return sessionStorage.getItem(AUTH_KEY) === "1" && !!sessionStorage.getItem(TOKEN_KEY);
 }
 function userRole(){ try { return sessionStorage.getItem(ROLE_KEY) || "조회"; } catch (e) { return "조회"; } }
-function can(perm){ try { return JSON.parse(sessionStorage.getItem(PERMS_KEY) || "[]").includes(perm); } catch (e) { return false; } }
+function isTester(){ return userRole() === "테스터"; }
+function can(perm){ if (isTester()) return perm !== "admin"; try { return JSON.parse(sessionStorage.getItem(PERMS_KEY) || "[]").includes(perm); } catch (e) { return false; } }
 // 저장 버튼 등에서 호출: 권한이 없으면 알리고 false
 function requirePerm(perm){
   if (can(perm)) return true;
@@ -33,6 +35,7 @@ function checkAuth(){
   }
   document.getElementById("loginGate").style.display = authed ? "none" : "flex";
   document.getElementById("appRoot").style.display = authed ? "block" : "none";
+  const tb = document.getElementById("testerBanner"); if (tb) tb.style.display = authed && isTester() ? "" : "none";
   return authed;
 }
 

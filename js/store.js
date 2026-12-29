@@ -17,7 +17,7 @@ const Store = (function () {
     return m ? m[1] : null;
   }
   function readLocal() { try { return JSON.parse(localStorage.getItem(LS) || "{}"); } catch (e) { return {}; } }
-  function writeLocal() { try { localStorage.setItem(LS, JSON.stringify(data)); } catch (e) { /* 저장 불가 환경 */ } }
+  function writeLocal() { if (typeof isTester === "function" && isTester()) return; /* 테스터: 이 탭 메모리에만 */ try { localStorage.setItem(LS, JSON.stringify(data)); } catch (e) { /* 저장 불가 환경 */ } }
 
   async function load() {
     data = readLocal();

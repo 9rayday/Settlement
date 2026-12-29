@@ -2,7 +2,7 @@
  * 계정 목록 · 권한 변경 · 잠금 해제 · 비밀번호 초기화 · 계정 추가/삭제. 저장은 GAS "관리자" 탭 (gas/Code.gs listUsers_/saveUser_/…).
  * 시트 "관리자" 탭의 "권한" 칸을 직접 고쳐도 된다 (다음 로그인부터 반영).
  */
-const USER_ROLES = ["관리자", "정산담당자", "실무담당자"];
+const USER_ROLES = ["관리자", "정산담당자", "실무담당자", "테스터"];
 const usersState = { list: null, msg: "", drive: null };
 
 // 구글 드라이브 용량 바 (정산서 PDF를 저장하면 서버가 갱신, gas/Code.gs driveUsage_)

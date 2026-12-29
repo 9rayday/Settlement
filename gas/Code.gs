@@ -155,6 +155,7 @@ function doPost(e) {
     if (action === "kakaoLink") return jsonOut_({ ok: true, data: kakaoLink_(body) });
     const s = session_(body.token);
     if (action === "me") return jsonOut_({ ok: true, data: { id: s.id, role: s.role || "조회", perms: s.perms } });
+    if (s.role === "테스터") throw new Error("테스터 계정은 저장할 수 없습니다. (결과 확인 전용)");
     if (action === "listUsers") { need_(s, "admin"); return jsonOut_({ ok: true, data: listUsers_() }); }
     if (action === "saveUser") { need_(s, "admin"); return jsonOut_({ ok: true, data: saveUser_(body, s) }); }
     if (action === "unlockUser") { need_(s, "admin"); return jsonOut_({ ok: true, data: unlockUser_(body) }); }
@@ -956,7 +957,7 @@ function backfillYearlyGrid() { refillYearlyGrid(); }
  * 세션: 로그인하면 토큰(6시간, 사용할 때마다 연장)을 주고, 모든 요청은 토큰과 권한을 서버에서 확인한다.
  */
 const MASTER_ADMIN_ID = "9rayday";
-const ROLE_PERMS = { "관리자": ["admin", "rates", "contract", "settle"], "정산담당자": ["settle"], "실무담당자": ["contract", "settle"] };
+const ROLE_PERMS = { "관리자": ["admin", "rates", "contract", "settle"], "정산담당자": ["settle"], "실무담당자": ["contract", "settle"], "테스터": [] }; // 테스터: 화면에서는 모든 기능을 돌려 보지만 서버 저장은 전부 막음 (doPost)
 const AUTH_COLS = ["아이디", "비밀번호", "이름", "권한", "실패횟수", "잠금", "최근로그인", "등록일시", "카카오", "2단계"];
 const SESSION_TTL = 21600; // 초 (CacheService 최대 6시간)
 const MAX_FAIL = 5;
