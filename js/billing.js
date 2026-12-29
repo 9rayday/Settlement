@@ -143,11 +143,11 @@ function trueUpFormHtml() {
       <div class="adj-grid">${numField("공급량 (kWh)", "pv_supply")}${numField("전력량요금 (원)", "pv_energy")}${numField("송배전용 전기설비 이용요금 (원)", "pv_net")}${numField("거래수수료 (원)", "pv_fee")}</div></div>
     <div class="card"><h2>${ML(0)}확정 망이용요금 (한전 청구서, 발전소별)</h2>
       <div class="adj-grid" id="netConfGrid"></div></div>
-    <div class="card"><h2>${ML(0)}확정 부가정산금 · 차액 (다음 달 반영)</h2>
+    <div class="card"><h2>${ML(0)}확정 부가정산금 (다음 달 반영)</h2>
       ${surchargeRowHtml(0)}
       <div class="adj-grid">
         ${numField(ML(0) + "확정 부가정산금 (과세)", "cs_taxable", 0)}${numField(ML(0) + "확정 부가정산금 (비과세)", "cs_exempt", 0)}
-        ${numField(ML(0) + "차액 (과세)", "pd_taxable", 0)}${numField(ML(0) + "차액 (비과세)", "pd_exempt", 0)}
+        <input type="hidden" id="pd_taxable" value="0"><input type="hidden" id="pd_exempt" value="0">
         ${fieldHtml("특이사항", `<input id="tu_note">`)}</div></div>
     <div class="card"><h2>추가 정산분 (수기)</h2>
       <div class="adj-grid">
@@ -790,7 +790,7 @@ function runTrueUp() {
     setVal("pd_taxable", diff.taxable + exT + recT);
     const aFund = A ? A.fund : prov.fund;
     if (aFund != null) setVal("pd_exempt", conf.fund - aFund + exE); // 비과세 차액 = 전력산업기반기금 차이 + 추가 정산분
-    else if (exE) setVal("pd_exempt", exE);
+    else setVal("pd_exempt", exE);
     billState.result = { mode: "trueup", preview: P.preview, err: err.slice(), app: P.app, month: P.g.month, customer: P.customer, rates: P.rates, loss: P.loss, days: P.days, monthly: P.monthly, match, conf, prov, diff, warn, netOverride, ctx: R_CTX };
     renderTrueUpResult();
     if (!P.preview) tuEnsureRec(billState.result).catch(e => console.warn("[rec]", e)); // 그 달 초과발전량 REC 자동 정산
