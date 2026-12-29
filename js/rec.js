@@ -55,7 +55,7 @@ const REC = (() => {
   return { norm, settle, halfUp };
 })();
 
-const recState = { year: null, month: 0, view: null, msg: "" }; // view: { app, ym } 위에 펼친 정산표
+const recState = { year: null, month: 0, view: null, msg: "" }; // view: { app, ym, n? } 위에 펼친 정산표 (n: 발전사업자 지급 → 그 발전소만)
 const rEscR = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const recCfg = () => Object.assign({ contracts: {} }, Store.get("reccfg", {}) || {});
 const recW = () => Store.get("recw", {}) || {};
@@ -283,6 +283,7 @@ function renderRecPage() {
   const need = Object.values(idx).map(e => ({ e, pc: recPlantCfg(e.name, e.app) })).filter(x => !x.pc.weight || x.pc.genUnit == null)
     .sort((a, b) => recCustName(a.e.app).localeCompare(recCustName(b.e.app)) || a.e.name.localeCompare(b.e.name));
   let R = null; if (v) { try { R = recCompute(v.app, v.ym, v.ym); } catch (e) { recState.msg = "⚠ " + e.message; } }
+  const vr = v && v.n && R ? R.rows.find(r => REC.norm(r.name) === v.n) : null;
   host.innerHTML = `
     ${need.length ? `<div class="card"><h2>REC 설정 필요</h2>
       <div class="table-wrap"><table class="grid rec-table"><tr><th>발전사업자</th><th>전기사용자</th><th>REC 가중치</th><th>REC 단가</th></tr>
@@ -291,7 +292,7 @@ function renderRecPage() {
         <td>${pc.genUnit == null ? '<span class="tag bad">미설정 (그룹화 계약별 REC 단가)</span>' : '<span class="tag ok">설정됨</span>'}</td></tr>`).join("")}</table></div>
       ${need.some(x => !x.pc.weight) ? `<div class="rec-actions"><button class="btn secondary" id="recSaveCfg">가중치 저장</button></div>` : ""}</div>` : ""}
     ${recState.msg ? `<div class="notice ${/⚠/.test(recState.msg) ? "bad" : "warn"}" style="margin-bottom:12px;white-space:pre-line">${rEscR(recState.msg)}</div>` : ""}
-    ${v && R ? `<div class="card" id="recView"><div class="reg-head"><h2>${rEscR(recCustName(v.app))} · ${ymLab(v.ym)} 초과발전량 REC 정산</h2><button class="btn secondary" id="recViewClose">닫기</button></div>${recResultHtml(R)}</div>` : ""}
+    ${v && R && (!v.n || vr) ? `<div class="card" id="recView"><div class="reg-head"><h2>${v.n ? `${rEscR(vr.name)} · ${ymLab(v.ym)} 초과발전량 REC 지급` : `${rEscR(recCustName(v.app))} · ${ymLab(v.ym)} 초과발전량 REC 정산`}</h2><button class="btn secondary" id="recViewClose">닫기</button></div>${v.n ? recGenHtml(vr) : recResultHtml(R)}</div>` : ""}
     <div class="card"><h2>월별 REC 청구 현황</h2><div id="recCal">${recStatusHtml()}</div></div>`;
   const sv = document.getElementById("recSaveCfg");
   if (sv) sv.onclick = async () => {
@@ -306,7 +307,7 @@ function renderRecPage() {
     const r = R && R.rows.find(x => REC.norm(x.name) === a.dataset.n);
     const box = document.getElementById("recPlantDetail"); if (!r || !box) return;
     box.innerHTML = box.dataset.n === a.dataset.n ? "" : recPlantDetailHtml(r); box.dataset.n = box.innerHTML ? a.dataset.n : ""; });
-  const ex = document.getElementById("recExcel"); if (ex) ex.onclick = () => recExportExcel(R);
+  const ex = document.getElementById("recExcel"); if (ex) ex.onclick = () => recExportExcel(R, v && v.n);
   bindRecCal(host);
   if (!recState.refreshed) { recState.refreshed = true; recRefreshPending().then(n => { if (n) renderRecPage(); }); } // 열 때 한 번: SMP 등이 새로 들어왔으면 계산 못 한 달 다시
 }
@@ -315,8 +316,8 @@ function bindRecCal(host) {
   host.querySelectorAll(".rec-mon").forEach(b => b.onclick = () => { const m = Number(b.dataset.m); recState.month = recState.month === m ? 0 : m; renderRecPage(); });
   host.querySelectorAll(".rec-cust").forEach(a => a.onclick = e => { e.preventDefault(); recState.view = { app: a.dataset.app, ym: a.dataset.ym }; recState.msg = ""; renderRecPage();
     const c = document.getElementById("recView"); if (c) c.scrollIntoView({ behavior: "smooth", block: "start" }); });
-  host.querySelectorAll(".rec-gen").forEach(a => a.onclick = e => { e.preventDefault();
-    try { recExportExcel(recCompute(a.dataset.app, a.dataset.ym, a.dataset.ym), a.dataset.n); } catch (err) { recState.msg = "⚠ " + err.message; renderRecPage(); } });
+  host.querySelectorAll(".rec-gen").forEach(a => a.onclick = e => { e.preventDefault(); recState.view = { app: a.dataset.app, ym: a.dataset.ym, n: a.dataset.n }; recState.msg = ""; renderRecPage();
+    const c = document.getElementById("recView"); if (c) c.scrollIntoView({ behavior: "smooth", block: "start" }); });
 }
 
 function recResultHtml(R) {
@@ -337,6 +338,15 @@ function recResultHtml(R) {
       <tr><td>REC 거래수수료</td><td class="num">${won(R.fee)}</td><td class="num">${won(R.vat.fee)}</td><td class="num">${won(R.fee + R.vat.fee)}</td></tr>
       <tr class="total"><td>합계</td><td class="num">${won(R.totals.amount + R.fee)}</td><td class="num">${won(R.vat.amount + R.vat.fee)}</td><td class="num"><b>${won(R.billTotal)}</b></td></tr></table></div>
     <div id="recPlantDetail"></div>
+    <div class="rec-actions"><button class="btn secondary" id="recExcel">Excel 다운</button></div>`;
+}
+// 발전사업자 지급: 그 발전소 요약 + 지급 금액
+function recGenHtml(r) {
+  if (r.err) return `<div class="notice bad" style="margin-top:12px">${rEscR(r.err)}</div>`;
+  const won = n => Math.round(n).toLocaleString();
+  return `<div class="table-wrap" style="margin-top:12px"><table class="grid rec-table rec-bill-sum"><tr><th>지급 (발전사업자)</th><th>REC 수량</th><th>매매단가 (원/REC)</th><th>매매금액 (원)</th></tr>
+      <tr class="total"><td>${rEscR(r.name)}</td><td class="num">${r.recQty}</td><td class="num">${r.recQty ? r.recPrice.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "-"}</td><td class="num"><b>${won(r.amount)}</b></td></tr></table></div>
+    <div style="margin-top:10px">${recPlantDetailHtml(r)}</div>
     <div class="rec-actions"><button class="btn secondary" id="recExcel">Excel 다운</button></div>`;
 }
 // 발전소별 요약 (정산 엑셀의 발전소 시트 상단과 같은 항목) — 청구 기준
