@@ -432,7 +432,6 @@ function recGenPaid(s, p) {
 function recYearHtml(sets, y) {
   const won = n => Math.round(n || 0).toLocaleString(), ys = sets.filter(s => s.from.startsWith(String(y)) && s.status !== "pending" && s.totals && (s.totals.amount || s.fee));
   const apps = [...new Set(ys.map(s => s.app))].sort((a, b) => recCustName(a).localeCompare(recCustName(b), "ko"));
-  if (!apps.length) return "";
   const M = Array.from({ length: 12 }, (_, i) => i + 1), T = { r: Array(13).fill(0), x: Array(13).fill(0), nr: 0, nx: 0 };
   const body = apps.map(app => {
     const r = Array(13).fill(""), x = Array(13).fill(""), sr = [0], sx = [0]; let nr = 0, nx = 0;
@@ -447,7 +446,7 @@ function recYearHtml(sets, y) {
   }).join("");
   const tr = (l, a, f, t) => `<tr class="total"><td>합계</td><td>${l}</td>${M.map(m => `<td class="num">${a[m] ? f(a[m]) : ""}</td>`).join("")}<td class="num"><b>${f(a.reduce((p, v) => p + v, 0))}</b></td><td class="num">${t}</td></tr>`;
   return `<div class="table-wrap" style="margin-top:10px"><table class="grid rec-table rec-year-sum"><tr><th>전기사용자</th><th>구분</th>${M.map(m => `<th>${m}월</th>`).join("")}<th>합계</th><th>미처리</th></tr>
-    ${body}${tr("수령 (원)", T.r, won, T.nr ? "미수령대금 " + won(T.nr) : "-")}${tr("이관 (REC)", T.x, v => v, T.nx ? "미지급REC " + T.nx : "-")}</table></div>`;
+    ${body || `<tr><td colspan="16" class="empty">${y}년 초과 REC 없음</td></tr>`}${tr("수령 (원)", T.r, won, T.nr ? "미수령대금 " + won(T.nr) : "-")}${tr("이관 (REC)", T.x, v => v, T.nx ? "미지급REC " + T.nx : "-")}</table></div>`;
 }
 function recStatusHtml() {
   const sets = recAllSettlements(), won = n => Math.round(n || 0).toLocaleString();
