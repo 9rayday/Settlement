@@ -798,3 +798,8 @@ table.grid.ex-table th, table.grid.ex-table td, table.grid.ex-detail th, table.g
 .role-tester{ color:#7A4FD6; font-weight:700; }
 .tu-btns{ margin-top:12px; }
 .tu-btns .btn{ width:140px; justify-content:center; text-align:center; }
+.rec-date{ display:inline-flex; gap:4px; align-items:center; }
+.rec-date input{ width:130px; height:28px; padding:0 4px; }
+.rec-date .btn{ height:28px; padding:0 8px; }
+.rec-year-sum td, .rec-year-sum th{ white-space:nowrap; }
+a.rec-done{ text-decoration:none; cursor:pointer; }
