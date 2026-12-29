@@ -35,11 +35,9 @@ function updateModeHint() {}
 
 // 가정산 파일로 오차정산을 계산하는 실수를 막기 위해, 구분을 바꾸면 수요기업 쪽 업로드를 비우고 다시 올리게 한다.
 function onModeChange() {
+  if (typeof resetSettleAll === "function") { resetSettleAll(true); return; }
   billState.kpx = null; billState.ami = null; billState.amiName = ""; billState.result = null;
-  $("dataFile").value = ""; $("amiFile").value = "";
-  $("kpxStatus").style.display = "none";
-  $("amiStatus").textContent = "미선택"; $("amiStatus").className = "status warn";
-  updateModeHint(); renderBillingBody();
+  renderBillingBody();
 }
 
 /* ---------- 업로드 (업로드 카드에서 호출) ---------- */

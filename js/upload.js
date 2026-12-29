@@ -283,3 +283,20 @@ async function syncPerformanceToGas(){
   renderInvoicePreview();
   await pay; // 정산 대시보드용 발전사업자 전력대금 (js/invoice.js)
 }
+
+// 정산 화면 초기화: 정산 메뉴를 떠나거나 정산 구분을 바꾸면 업로드·집계·입력값을 모두 비운다 (js/nav.js showPage, js/billing.js onModeChange)
+function resetSettleAll(keepMode){
+  kpxRowsOrig = []; rawRows = []; rawHeaders = []; plants = []; aggByPlant = {}; genSettleNotes = [];
+  siteTotals = {usage:0, generation:0, supply:0, excess:0, deficit:0};
+  ["aggCard","siteKpis","dataStatus","kpxStatus"].forEach(id=>{ const el = document.getElementById(id); if(el) el.style.display = "none"; });
+  ["dataFile","amiFile"].forEach(id=>{ const el = document.getElementById(id); if(el) el.value = ""; });
+  if(typeof selectedPlant !== "undefined") selectedPlant = "";
+  if(typeof refreshPlantSelect === "function") refreshPlantSelect();
+  if(typeof genReset === "function") genReset();
+  if(!keepMode){ const r = document.querySelector('input[name="settleMode"][value="provisional"]'); if(r) r.checked = true; }
+  if(typeof billState !== "undefined"){
+    billState.kpx = null; billState.ami = null; billState.amiName = ""; billState.result = null;
+    const st = document.getElementById("amiStatus"); if(st){ st.textContent = "미선택"; st.className = "status warn"; }
+    if(typeof renderBillingBody === "function") renderBillingBody();
+  }
+}

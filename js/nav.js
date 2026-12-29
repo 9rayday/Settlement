@@ -36,6 +36,8 @@ const pageFromHash = () => "page-" + location.hash.replace(/^#/, "");
 function showPage(id) {
   if (!PAGES[id] || (PAGES[id].need && typeof can === "function" && !can(PAGES[id].need))) id = DEFAULT_PAGE;
   const meta = PAGES[id];
+  const prev = document.querySelector(".page.active"); // 정산 메뉴를 떠나면 업로드·입력값 초기화
+  if (prev && prev.id !== id && /^page-settle-/.test(prev.id) && typeof resetSettleAll === "function") resetSettleAll();
   const ro = PAGE_EDIT[id] && typeof can === "function" && !can(PAGE_EDIT[id]);
   const roEl = document.getElementById("pageRo");
   if (roEl) { roEl.hidden = !ro; roEl.textContent = ro ? `조회 전용 · ${PERM_LABEL[PAGE_EDIT[id]]} 권한 없음` : ""; }
