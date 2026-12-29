@@ -788,3 +788,5 @@ table.grid.ex-table th, table.grid.ex-table td, table.grid.ex-detail th, table.g
 .rec-todo{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:12.5px; }
 .rec-todo .notice{ flex-basis:100%; }
 .role-tester{ color:#7A4FD6; font-weight:700; }
+.tu-btns{ margin-top:12px; }
+.tu-btns .btn{ width:140px; justify-content:center; text-align:center; }

@@ -154,8 +154,7 @@ function trueUpFormHtml() {
         ${fieldHtml("항목명", `<input id="ex_label" placeholder="예: 3월 추가 정산분">`)}${numField("추가 정산분 (과세)", "ex_taxable", 0)}${numField("추가 정산분 (비과세)", "ex_exempt", 0)}</div></div>
     <div class="card"><h2>추가 정산분 (자동)</h2>
       <div id="tuRecList"></div>
-      <div class="row" style="margin-top:10px"><button class="btn secondary" id="tuRecApply">REC 청구 반영</button><span id="tuRecStatus" class="status warn" style="background:none"></span></div>
-      <div class="row" style="margin-top:14px"><button class="btn accent" id="calcBtn">오차정산 계산</button></div></div>`;
+      <div class="row tu-btns"><button class="btn secondary" id="tuRecApply">REC 청구 반영</button><button class="btn accent" id="calcBtn">오차정산 계산</button><span id="tuRecStatus" class="status warn" style="background:none"></span></div></div>`;
 }
 
 function renderBillingBody() {
