@@ -359,7 +359,7 @@ document.addEventListener("click", e => {
   const del = e.target && e.target.closest && e.target.closest("#geRows .bx-del"); if(del) del.closest(".ge-row").remove();
 });
 
-/* ============ 추가 정산분 (자동): 초과발전량 REC 초과정산 → 이 달 발전사업자 정산서에서 차감 (recset.genIn = 정산월) ============ */
+/* ============ 초과발전량 REC: 체크하면 바로 반영 → 이 달 발전사업자 정산서에서 차감 (recset.genIn = 정산월) ============ */
 function genRecCands(){
   if(typeof recAllSettlements !== "function" || typeof Store === "undefined" || !settleMonth) return [];
   const mine = new Set(plants.map(p => REC.norm(p)));
@@ -375,7 +375,18 @@ function genRecFill(){
   host.innerHTML = list.length ? list.map(({ s, ps }) => `<label class="tu-rec"><input type="checkbox" class="gr-chk" value="${e(s.key)}"${s.genIn === settleMonth ? " checked" : ""}>
       <span>${s.from.slice(2, 4)}년 ${recPer(s)} REC 초과정산 <span class="perf-sub">${e(recCustName(s.app))}</span></span>${ps.map(p => `<span>${e(p.name)} <b>${Math.round(p.amount).toLocaleString()}</b></span>`).join("")}</label>`).join("")
     : `<div class="perf-sub">차감할 초과발전량 REC 없음</div>`;
-  const b = document.getElementById("grApply"); if(b) b.disabled = !list.length;
+  host.querySelectorAll(".gr-chk").forEach(i => i.onchange = () => genRecApply());
+  genRecDetail(list);
+}
+// 체크한 달별 상세: 이 정산의 발전소 · REC · 매매단가 · 차감액 + 합계
+function genRecDetail(list){
+  const host = document.getElementById("grDetail"); if(!host) return;
+  const e = v => String(v == null ? "" : v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const w = n => Math.round(n || 0).toLocaleString(), dec = n => n == null ? "-" : Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 });
+  host.innerHTML = list.filter(({ s }) => s.genIn === settleMonth).map(({ s, ps }) => `<div class="table-wrap" style="margin-top:10px"><table class="grid rec-table">
+    <tr><th>${s.from.slice(2, 4)}년 ${recPer(s)} 발전소</th><th>REC 수량</th><th>매매단가 (원/REC)</th><th>차감액 (원)</th></tr>
+    ${ps.map(p => `<tr><td>${e(p.name)}</td><td class="num">${p.recQty}</td><td class="num">${p.recQty ? dec(p.recPrice) : "-"}</td><td class="num">${w(p.amount)}</td></tr>`).join("")}
+    <tr class="total"><td>합계</td><td class="num">${ps.reduce((t, p) => t + (p.recQty || 0), 0)}</td><td></td><td class="num"><b>${w(ps.reduce((t, p) => t + (p.amount || 0), 0))}</b></td></tr></table></div>`).join("");
 }
 async function genRecApply(){
   if(typeof requirePerm === "function" && !requirePerm("settle")) return;
@@ -386,8 +397,7 @@ async function genRecApply(){
     if(!keys.includes(s.key) && cur.genIn === settleMonth){ const c = Object.assign({}, cur); delete c.genIn; marks.push([s.key, c]); }
   });
   if(marks.length && (await Store.setMany(marks)) === "denied") return;
-  const st = document.getElementById("grStatus"); if(st) st.textContent = keys.length ? "반영됨 · 발전대금 계산을 눌러 저장" : "해제됨";
+  const st = document.getElementById("grStatus"); if(st) st.textContent = marks.length ? (keys.length ? "반영됨 · 발전대금 계산 시 저장" : "해제됨") : "";
   genRecFill();
   if(genCalcDone){ renderGenResult(); renderInvoicePreview(); }
 }
-document.addEventListener("click", e => { if(e.target && e.target.id === "grApply") genRecApply(); });
