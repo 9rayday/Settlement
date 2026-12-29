@@ -618,7 +618,8 @@ td.empty{ text-align:center; }
 .rec-up{ cursor:pointer; }
 .rec-years{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:10px; }
 .rec-mons{ display:inline-flex; flex-wrap:wrap; gap:4px; margin-left:10px; }
-.rec-mons .btn{ padding:5px 0; width:34px; min-width:0; text-align:center; font-size:12.5px; }
+.rec-years .btn{ height:34px; padding-top:0; padding-bottom:0; display:inline-flex; align-items:center; justify-content:center; }
+.rec-mons .btn{ padding-left:0; padding-right:0; width:34px; min-width:0; }
 .rec-mons .btn.secondary:not(.has){ color:#B0B6C0; }
 a.rec-cust, a.rec-gen{ color:inherit; text-decoration:none; cursor:pointer; }
 a.rec-cust b, a.rec-gen b{ color:var(--navy); text-decoration:underline; text-underline-offset:2px; }
