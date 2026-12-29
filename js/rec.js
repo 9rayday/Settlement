@@ -437,7 +437,7 @@ function recStatusHtml() {
     });
   });
   return `${head}<div class="rec-years" style="margin-top:10px">${years.map(v => `<button class="btn ${v === y ? "accent" : "secondary"} rec-year" data-y="${v}">${v}</button>`).join("")}
-      <span class="rec-mons">${Array.from({ length: 12 }, (_, i) => `<button class="btn ${mo === i + 1 ? "accent" : "secondary"} rec-mon${has.has(i + 1) ? " has" : ""}" data-m="${i + 1}">${i + 1}월</button>`).join("")}</span></div>
+      <span class="rec-mons">${Array.from({ length: 12 }, (_, i) => `<button class="btn ${mo === i + 1 ? "accent" : "secondary"} rec-mon${has.has(i + 1) ? " has" : ""}" data-m="${i + 1}">${i + 1}</button>`).join("")}</span></div>
     <div class="table-wrap"><table class="grid rec-table"><tr><th>발생월</th><th>발전사업자</th><th>REC</th><th>매매금액</th><th>수수료</th><th>이월 REC</th><th>전기사용자 청구</th><th>발전사업자 지급</th></tr>
     ${rows.join("") || `<tr><td colspan="8" class="empty">없음</td></tr>`}</table></div>`;
 }
