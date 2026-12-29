@@ -499,7 +499,7 @@ function recContractData(s, p) {
   return {
     buyer: { name: str(c.name), bizNo: str(c.bizNo), ceo: str(c.ceo), tel: str(c.contact), addr: str(c.bizAddress) || str(c.address) },
     seller: { plant: p.name, owner: str(m["사업자명"]) || p.name, bizNo: str(m["사업자등록번호"]), ceo: str(m["대표자명"]) || str(m["사업자명(대표자명)"]).replace(/^.*\(|\)$/g, ""), tel: str(m["연락처"]), addr: str(m["사업자주소"]),
-      cap: str(m["계약용량"]), zip: str(m["발전소우편번호"]), site: str(m["발전소주소"]), region: recRegionOf(m["발전소주소"]), weight: p.weight || m["REC가중치"] || "" },
+      cap: str(m["계약용량"]), zip: str(m["발전소우편번호"]), site: str(m["발전소주소"]), region: str(m["발전소소재지"]) || recRegionOf(m["발전소주소"]), weight: p.weight || m["REC가중치"] || "" },
     period: `1회성 거래 (${per})`, recPrice: Math.round(p.recPrice || 0), mwhPrice: Math.round(p.recPerMwh || 0), qty: p.recQty, mwh: (p.eligibleU || 0) / 1e6,
     date: `${d.slice(0, 4)}년 ${Number(d.slice(4, 6))}월 ${Number(d.slice(6, 8))}일`
   };

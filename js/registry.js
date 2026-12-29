@@ -18,8 +18,6 @@ const PLANT_FORM = [
   { k: "이메일", label: "이메일" },
   { k: "연락처", label: "전화번호" },
   { k: "사업자주소", label: "사업자 주소", wide: true },
-  { k: "발전소우편번호", label: "우편번호" },
-  { k: "발전소주소", label: "소재지" },
   { k: "계좌번호", label: "계좌번호", wide: true },
   { section: "발전기정보" },
   { k: "발전소명", label: "발전기명 (KPX와 동일)", req: true },
@@ -30,6 +28,9 @@ const PLANT_FORM = [
   { k: "한전고객번호", label: "한전고객번호" },
   { k: "지역(요금구분)", label: "지역 (송전요금)", type: "select", options: GEN_REGIONS, req: true },
   { k: "계약ID", label: "PPA 계약 (계약ID)", type: "contract" }, // 저장 시 그룹(소비계약신청번호)은 계약에서 자동으로 (시트 KPX신청번호 칸에 기록)
+  { k: "발전소우편번호", label: "우편번호" },
+  { k: "발전소소재지", label: "소재지", placeholder: "전남" },
+  { k: "발전소주소", label: "소재지 주소", wide: true },
   { section: "계약정보" },
   { k: "정산방식", label: "정산방식", type: "select", options: ["", "실시간 정산", "월간균등 정산"] },
   { k: "계약단가", label: "계약단가 (원/kWh)", type: "number" },
