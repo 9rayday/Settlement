@@ -269,7 +269,7 @@ const billRecKeys = () => Array.from(new Set(Array.from(document.querySelectorAl
 /* ---------- 초과발전량 REC 청구 (오차정산서 "추가 정산분 (자동)") ----------
  * 자동 정산된 REC(js/rec.js recAutoSettle) 중 청구 전인 것을 체크 → [REC 청구 반영]
  *   전기사용자: 오차정산서 정정(B)에 "N월 REC 정산 · N월 REC 수수료" 과세 줄 → 차이가 다음 달 가정산서 전월 차액(과세)으로
- *   발전사업자: 같은 달 발전사업자 정산서에 "YY년 N월 REC 초과정산" 차감 (js/invoice.js calcInvoice → recGenItems) */
+ *   발전사업자: 따로 발전대금 화면 "추가 정산분 (자동)"에서 [REC 반영] (js/invoice.js genRecApply) */
 const REC_NOTE = "초과발전량 REC 엑셀 파일 참조";
 function tuRecItems() {
   return (billState.tuRecKeys || []).flatMap(k => { const s = Store.get(k, null); if (!s || !s.totals) return [];
@@ -292,13 +292,12 @@ async function applyTuRec() {
   const marks = [];
   recTrueUpCandidates(app, month).forEach(s => {
     const cur = Store.get(s.key, null); if (!cur) return;
-    if (keys.includes(s.key) && (cur.tuIn !== month || cur.genIn !== month)) marks.push([s.key, Object.assign({}, cur, { tuIn: month, genIn: month })]);
-    if (!keys.includes(s.key) && cur.tuIn === month) { const c = Object.assign({}, cur); delete c.tuIn; delete c.genIn; marks.push([s.key, c]); }
+    if (keys.includes(s.key) && cur.tuIn !== month) marks.push([s.key, Object.assign({}, cur, { tuIn: month })]);
+    if (!keys.includes(s.key) && cur.tuIn === month) { const c = Object.assign({}, cur); delete c.tuIn; marks.push([s.key, c]); }
   });
   if (marks.length && (await Store.setMany(marks)) === "denied") return;
   billState.tuRecKeys = keys;
-  const gp = Store.get(`genpay:${month}`, null);
-  $("tuRecStatus").textContent = keys.length ? `반영됨 · ${monthLabel(month)} 발전사업자 정산서 차감${gp ? " (발전대금 계산을 다시 해야 반영)" : ""}` : "REC 청구 해제";
+  $("tuRecStatus").textContent = keys.length ? "반영됨" : "REC 청구 해제";
   renderTuRec(app, month);
   if (billState.result && billState.result.mode === "trueup") runTrueUp();
 }

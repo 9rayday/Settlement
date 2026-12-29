@@ -350,7 +350,7 @@ function recPlantDetailHtml(r) {
 
 /* ---------- 자동 정산 ---------- */
 const recSetKey = (app, ym) => `recset:${app || "-"}:${ym}-${ym}`;
-const recFrozen = s => !!(s && (s.tuIn || s.billedIn)); // 청구에 넣은 달은 다시 계산하지 않음
+const recFrozen = s => !!(s && (s.tuIn || s.genIn || s.billedIn)); // 청구·차감에 넣은 달은 다시 계산하지 않음
 // 그 달(YYYYMM) REC 를 계산해 기록. 반환 { status: "ok"|"pending"|"frozen"|"none", issues }
 async function recAutoSettle(app, ym, noChain) {
   const key = recSetKey(app, ym), cur = Store.get(key, null);
@@ -432,7 +432,7 @@ function recStatusHtml() {
     ps.forEach(p => {
       const paid = recGenPaid(s, p);
       const gen = paid ? `<a href="#" class="rec-gen" ${da} data-n="${rEscR(REC.norm(p.name))}" title="${rEscR(p.name)} 엑셀 다운"><b>${won(p.amount)}</b></a><div class="perf-sub">${ymLab(s.genIn)} 정산서</div>`
-        : s.genIn && p.amount ? `<span class="tag warn">${ymLab(s.genIn)} 발전대금 계산 필요</span>` : "-";
+        : s.genIn && p.amount ? `<span class="tag warn">${ymLab(s.genIn)} 발전대금 계산 필요</span>` : p.amount && s.status !== "pending" ? `<span class="tag warn">차감 필요</span>` : "-";
       rows.push(`<tr><td>${per}</td><td>${rEscR(p.name)}</td><td class="num">${p.recQty}</td><td class="num">${won(p.amount)}</td><td class="num">${won(p.fee)}</td><td class="num">${recFmt(p.carryRecU, 3)}</td><td>${cust(p)}</td><td>${gen}</td></tr>`);
     });
   });
