@@ -18,6 +18,8 @@ const PLANT_FORM = [
   { k: "이메일", label: "이메일" },
   { k: "연락처", label: "전화번호" },
   { k: "사업자주소", label: "사업자 주소", wide: true },
+  { k: "발전소우편번호", label: "우편번호" },
+  { k: "발전소주소", label: "소재지", wide: true },
   { k: "계좌번호", label: "계좌번호" },
   { section: "발전기정보" },
   { k: "발전소명", label: "발전기명 (KPX와 동일)", req: true },
@@ -59,6 +61,7 @@ const CUSTOMER_FORM = [
   { k: "담당자", label: "담당자" },
   { k: "이메일", label: "이메일" },
   { k: "연락처", label: "전화번호" },
+  { k: "사업자주소", label: "사업자 주소", wide: true },
   { section: "계약정보" },
   { k: "계약ID", label: "계약ID", req: true, placeholder: "예: 삼성D_5년" },
   { k: "소비계약신청번호", label: "소비계약신청번호 (그룹)", req: true, placeholder: "26-UR00000" },
@@ -134,7 +137,7 @@ const Registry = (function () {
   }
   // 청구서/엔진용 전기사용자 정보
   function toCustomer(c) {
-    return { name: str(c["수요기업명"]), ceo: str(c["대표자명"]), bizNo: str(c["사업자등록번호"]), address: str(c["전기사용장소"]),
+    return { name: str(c["수요기업명"]), ceo: str(c["대표자명"]), bizNo: str(c["사업자등록번호"]), address: str(c["전기사용장소"]), bizAddress: str(c["사업자주소"]),
       manager: str(c["담당자"]), contact: str(c["연락처"]), email: str(c["이메일"]), demandRegion: str(c["수요지지역"]), demandGrid: str(c["수요망"]), demandNode: str(c["접속점"]),
       unitPrice: Number(c["계약단가"]), appNo: groupOf(c), consumeAppNo: str(c["소비계약신청번호"]), settleMethod: str(c["정산방식"]), payAccount: str(c["입금계좌"]), invoicePrefix: str(c["청구서번호"]), sendDays: str(c["청구서송부기한"]), payDay: str(c["납부일"]), checkDays: str(c["오차확인기한"]),
       start: str(c["계약일자"]), end: str(c["계약해지일"]), contractId: custKey(c) };

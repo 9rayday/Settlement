@@ -325,6 +325,8 @@ function bindRecCal(host) {
     const [inp, ok, no] = td.querySelectorAll("input,button");
     ok.onclick = () => { if (!inp.value) return; if (confirm(`${recCustName(cur.app)} ${ymLab(cur.from)} ${what}이 ${inp.value}에 완료되었나요?`)) save(inp.value); };
     no.onclick = () => renderRecPage(); });
+  host.querySelectorAll(".rec-ctr").forEach(a => a.onclick = e => { e.preventDefault(); recContractOne(a.dataset.k, a.dataset.n).catch(err => alert("오류: " + err.message)); });
+  const ca = document.getElementById("recCtrAll"); if (ca) ca.onclick = () => { const yb = host.querySelector(".rec-year.accent"); recContractAll(yb ? yb.dataset.y : recState.year, recState.month, ca); };
   host.querySelectorAll(".rec-gen").forEach(a => a.onclick = e => { e.preventDefault(); recState.view = { app: a.dataset.app, ym: a.dataset.ym, n: a.dataset.n }; recState.msg = ""; renderRecPage();
     const c = document.getElementById("recView"); if (c) c.scrollIntoView({ behavior: "smooth", block: "start" }); });
 }
@@ -472,16 +474,100 @@ function recStatusHtml() {
     const per = s.from === s.to ? ymLab(s.from) : ymLab(s.from) + " ~ " + ymLab(s.to), billed = recCustBilled(s), ps = Object.values(s.plants || {}).sort((a, b) => a.name.localeCompare(b.name, "ko"));
     const da = `data-app="${rEscR(s.app)}" data-ym="${s.from}"`;
     const cust = p => `<a href="#" class="rec-cust" ${da} title="${rEscR(recCustName(s.app))} 정산표 보기">${billed ? `<b>${won(p ? p.amount + (p.fee || 0) : s.totals.amount + (s.fee || 0))}</b>` : recCustPending(s)}</a>${billed ? `<div class="perf-sub">${billed.label}${billed.paid ? " · 수령 " + rEscR(billed.paid) : ""}</div>` : ""}`;
-    if (!ps.length) { rows.push(`<tr><td>${per}</td><td>-</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td>${cust(null)}</td><td>-</td></tr>`); return; }
+    if (!ps.length) { rows.push(`<tr><td>${per}</td><td>-</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td>${cust(null)}</td><td>-</td><td>-</td></tr>`); return; }
     ps.forEach(p => {
       const paid = recGenPaid(s, p);
       const gen = paid ? `<a href="#" class="rec-gen" ${da} data-n="${rEscR(REC.norm(p.name))}" title="${rEscR(p.name)} 엑셀 다운"><b>${won(p.amount)}</b></a><div class="perf-sub">${ymLab(s.genIn)} 정산서</div>`
         : s.genIn && p.amount ? `<span class="tag warn">${ymLab(s.genIn)} 발전대금 계산 필요</span>` : p.amount && s.status !== "pending" ? `<span class="tag warn">차감 필요</span>` : "-";
-      rows.push(`<tr><td>${per}</td><td>${rEscR(p.name)}</td><td class="num">${p.recQty}</td><td class="num">${won(p.amount)}</td><td class="num">${won(p.fee)}</td><td class="num">${recFmt(p.carryRecU, 3)}</td><td>${cust(p)}</td><td>${gen}</td></tr>`);
+      rows.push(`<tr><td>${per}</td><td>${rEscR(p.name)}</td><td class="num">${p.recQty}</td><td class="num">${won(p.amount)}</td><td class="num">${won(p.fee)}</td><td class="num">${recFmt(p.carryRecU, 3)}</td><td>${cust(p)}</td><td>${gen}</td><td>${p.recQty > 0 && s.status !== "pending" ? `<a href="#" class="rec-ctr" data-k="${rEscR(s.key)}" data-n="${rEscR(REC.norm(p.name))}">PDF</a>` : "-"}</td></tr>`);
     });
   });
   return `${head}<div class="rec-years" style="margin-top:10px">${years.map(v => `<button class="btn ${v === y ? "accent" : "secondary"} rec-year" data-y="${v}">${v}</button>`).join("")}
-      <span class="rec-mons">${Array.from({ length: 12 }, (_, i) => `<button class="btn ${mo === i + 1 ? "accent" : "secondary"} rec-mon${has.has(i + 1) ? " has" : ""}" data-m="${i + 1}">${i + 1}</button>`).join("")}</span></div>
-    ${mo ? `<div class="table-wrap"><table class="grid rec-table"><tr><th>발생월</th><th>발전사업자</th><th>REC</th><th>매매금액</th><th>수수료</th><th>이월 REC</th><th>전기사용자 청구</th><th>발전사업자 지급</th></tr>
-    ${rows.join("") || `<tr><td colspan="8" class="empty">없음</td></tr>`}</table></div>` : recYearHtml(sets, y)}`;
+      <span class="rec-mons">${Array.from({ length: 12 }, (_, i) => `<button class="btn ${mo === i + 1 ? "accent" : "secondary"} rec-mon${has.has(i + 1) ? " has" : ""}" data-m="${i + 1}">${i + 1}</button>`).join("")}</span>${mo ? `<button class="btn secondary" id="recCtrAll" style="margin-left:auto">일괄 발급</button>` : ""}</div>
+    ${mo ? `<div class="table-wrap"><table class="grid rec-table"><tr><th>발생월</th><th>발전사업자</th><th>REC</th><th>매매금액</th><th>수수료</th><th>이월 REC</th><th>전기사용자 청구</th><th>발전사업자 지급</th><th>매매계약서</th></tr>
+    ${rows.join("") || `<tr><td colspan="9" class="empty">없음</td></tr>`}</table></div>` : recYearHtml(sets, y)}`;
+}
+
+/* ---------- 공급인증서 매매계약서 (발전사업자별 PDF, 매수자 = 전기사용자) ---------- */
+const REC_REGION = { "서울": "서울", "부산": "부산", "대구": "대구", "인천": "인천", "광주": "광주", "대전": "대전", "울산": "울산", "세종": "세종", "경기": "경기", "강원": "강원", "충청북": "충북", "충북": "충북", "충청남": "충남", "충남": "충남", "전라북": "전북", "전북": "전북", "전라남": "전남", "전남": "전남", "경상북": "경북", "경북": "경북", "경상남": "경남", "경남": "경남", "제주": "제주" };
+const recRegionOf = addr => { const t = String(addr || "").trim().split(/\s+/)[0] || ""; const k = Object.keys(REC_REGION).find(x => t.startsWith(x)); return k ? REC_REGION[k] : ""; };
+// 계약서 한 건의 값: s = recset, p = s.plants[n]
+function recContractData(s, p) {
+  const c = (typeof Registry !== "undefined" && Registry.customerByApp ? Registry.customerByApp(s.app, s.from) : null) || {}, m = recMaster(p.name, s.app) || {};
+  const str = v => String(v == null ? "" : v).trim(), per = s.from === s.to ? `${s.from.slice(0, 4)}년 ${Number(s.from.slice(4))}월` : `${s.from.slice(0, 4)}년 ${Number(s.from.slice(4))}~${Number(s.to.slice(4))}월`;
+  const d = todayYmd().replace(/-/g, "");
+  return {
+    buyer: { name: str(c.name), bizNo: str(c.bizNo), ceo: str(c.ceo), tel: str(c.contact), addr: str(c.bizAddress) || str(c.address) },
+    seller: { plant: p.name, owner: str(m["사업자명"]) || p.name, bizNo: str(m["사업자등록번호"]), ceo: str(m["대표자명"]) || str(m["사업자명(대표자명)"]).replace(/^.*\(|\)$/g, ""), tel: str(m["연락처"]), addr: str(m["사업자주소"]),
+      cap: str(m["계약용량"]), zip: str(m["발전소우편번호"]), site: str(m["발전소주소"]), region: recRegionOf(m["발전소주소"]), weight: p.weight || m["REC가중치"] || "" },
+    period: `1회성 거래 (${per})`, recPrice: Math.round(p.recPrice || 0), mwhPrice: Math.round(p.recPerMwh || 0), qty: p.recQty, mwh: (p.eligibleU || 0) / 1e6,
+    date: `${d.slice(0, 4)}년 ${Number(d.slice(4, 6))}월 ${Number(d.slice(6, 8))}일`
+  };
+}
+async function recContractPdf(D) {
+  const doc = new jspdf.jsPDF({ unit: "pt", format: "a4" }); await registerKoreanFont(doc);
+  recContractDraw(doc, D); return doc.output("blob");
+}
+function recContractDraw(doc, D) {
+  const X0 = 50, A = 72, B = 94, C = 116, Dx = 205, E = 340, F = 435, G = 545, MID = 375, H = 25;
+  let y = 60;
+  doc.setLineWidth(0.6); doc.setDrawColor("#000000"); doc.setTextColor("#000000");
+  const bold = (t, x, yy, o) => { doc.text(t, x, yy, o); doc.text(t, x + 0.3, yy, o); };
+  const cell = (x1, x2, y1, h, t, o) => { o = o || {}; doc.rect(x1, y1, x2 - x1, h);
+    if (t == null || t === "") return; doc.setFontSize(o.size || 10);
+    const lines = doc.splitTextToSize(String(t), x2 - x1 - 8), lh = (o.size || 10) * 1.25, ty = y1 + h / 2 - (lines.length - 1) * lh / 2;
+    const tx = o.align === "left" ? x1 + 5 : o.align === "right" ? x2 - 5 : (x1 + x2) / 2;
+    (o.bold ? bold : (a, b, c, d) => doc.text(a, b, c, d))(lines, tx, ty, { align: o.align || "center", baseline: "middle", lineHeightFactor: 1.25 }); };
+  const vlabel = (x1, x2, y1, h, t) => { doc.rect(x1, y1, x2 - x1, h); doc.setFontSize(10); const cs = t.split(""), step = Math.min(16, h / (cs.length + 1)); cs.forEach((ch, i) => doc.text(ch, (x1 + x2) / 2, y1 + h / 2 + (i - (cs.length - 1) / 2) * step, { align: "center", baseline: "middle" })); };
+  cell(X0, G, y, 28, "공급인증서 매매계약서 (계약)", { bold: true, size: 13 }); y += 28;
+  const y0 = y, b = D.buyer, s = D.seller;
+  const two = (l1, v1, l2, v2, xl) => { cell(xl, Dx, y, H, l1); cell(Dx, E, y, H, v1); cell(E, F, y, H, l2); cell(F, G, y, H, v2); y += H; };
+  const one = (l, v, xl, h) => { cell(xl, Dx, y, h || H, l); cell(Dx, G, y, h || H, v, { align: "left" }); y += h || H; };
+  two("상 호 명", b.name, "사업자등록번호", b.bizNo, B); two("대 표 자", b.ceo, "전 화 번 호", b.tel, B); one("주 소", b.addr, B, 30);
+  vlabel(A, B, y0, y - y0, "매수자");
+  const y1 = y;
+  two("발 전 소 명", s.plant, "사업자등록번호", s.bizNo, B); two("대 표 자", s.ceo, "전 화 번 호", s.tel, B); one("주 소", s.addr, B, 30);
+  const y2 = y;
+  one("에 너 지 원", "태양광", C); one("설 비 용 량", s.cap ? `${Number(s.cap).toLocaleString()} kW` : "kW", C);
+  cell(C, Dx, y, 34, "소 재 지"); cell(Dx, 285, y, 34, `(우편번호)\n${s.zip}`); cell(285, 470, y, 34, `(주소) ${s.site}`, { align: "left", size: 9 }); cell(470, G, y, 34, `(지역) ${s.region}`); y += 34;
+  one("가 중 치", s.weight, C);
+  vlabel(B, C, y2, y - y2, "설비현황"); vlabel(A, B, y1, y - y1, "매도자"); vlabel(X0, A, y0, y - y0, "계약자");
+  const y3 = y;
+  cell(A, Dx, y, H, "계약기간(발전월)"); cell(Dx, G, y, H, D.period); y += H;
+  cell(A, Dx, y, H, "계약단가"); cell(Dx, MID, y, H, `${D.recPrice.toLocaleString()} 원/REC`); cell(MID, G, y, H, `${D.mwhPrice.toLocaleString()} 원/MWh`); y += H;
+  cell(A, Dx, y, H, "계약 매매량 (예상)"); cell(Dx, MID, y, H, `총 ${D.qty} REC (예상)`); cell(MID, G, y, H, `총 ${D.mwh.toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MWh (예상)`); y += H;
+  cell(A, G, y, 58, "* 재생에너지 전기공급사업자(한화신한테라와트아워㈜)는 매수자를 대신하여 매도자에게 공급인증서 거래대금을 선지급하되(이하, \"선지급 거래대금\"), 매수자는 거래대금이 선지급된 공급인증서의 소유권 이전이 가능하게 된 시점 이후 재생에너지 전기공급사업자(한화신한테라와트아워㈜)의 청구에 따라 선지급 거래대금을 재생에너지 전기공급사업자(한화신한테라와트아워㈜)에게 정산하여 지급한다.", { align: "left", size: 8.5 }); y += 58;
+  vlabel(X0, A, y3, y - y3, "계약내용");
+  cell(X0, Dx, y, H, "계약 보증금"); cell(Dx, G, y, H, "없음"); y += H;
+  const yb = y; doc.setFontSize(10.5);
+  doc.text(doc.splitTextToSize("공급인증서 매수자와 매도자는 「공급인증서 발급 및 거래시장 운영에 관한 규칙」에 따라 계약대상 발전설비에 대해 발급된 공급인증서 전량을 판매 및 구매할 것을 확약하며 이 계약의 증거로서 계약서를 작성하여 당사자가 기명날인한 후 각각 1통씩 보관한다.", G - X0 - 40), X0 + 20, y + 22, { lineHeightFactor: 1.6 });
+  doc.text(D.date, G - 20, y + 100, { align: "right" });
+  doc.text(`매 수 자   ${b.name}   대표이사 ${b.ceo}`, 250, y + 125); doc.text("(인)", G - 20, y + 125, { align: "right" });
+  doc.text(`매 도 자   ${s.owner}   대표 ${s.ceo}`, 250, y + 145); doc.text("(인)", G - 20, y + 145, { align: "right" });
+  doc.text("위 탁 자   한화신한테라와트아워㈜   대표이사 김한성", 250, y + 165); doc.text("(인)", G - 20, y + 165, { align: "right" });
+  y += 185; doc.rect(X0, yb, G - X0, y - yb);
+  cell(X0, G, y, H, "※ 첨부서류: 계약 일반조건 등 발주자의 규정에 의한 필요서류", { align: "left" });
+}
+const recContractName = (s, p) => sanitizeFilename(`공급인증서_매매계약서_${p.name}_${s.from}`) + ".pdf";
+const recContractMissing = D => [["매수자 사업자주소", D.buyer.addr], ["매수자 사업자등록번호", D.buyer.bizNo], ["매도자 사업자등록번호", D.seller.bizNo], ["매도자 대표자", D.seller.ceo], ["발전소 소재지", D.seller.site]].filter(x => !x[1]).map(x => x[0]);
+async function recContractOne(key, n) {
+  const s = Object.assign({ key }, Store.get(key, {})), p = s.plants && s.plants[n]; if (!p) return;
+  const D = recContractData(s, p), miss = recContractMissing(D);
+  if (miss.length && !confirm(`${p.name}: ${miss.join(", ")} 없음 (계약관리에서 등록). 빈칸으로 받을까요?`)) return;
+  downloadBlob(await recContractPdf(D), recContractName(s, p));
+}
+async function recContractAll(y, mo, btn) {
+  const ym = `${y}${String(mo).padStart(2, "0")}`, list = recAllSettlements().filter(s => s.from === ym && s.status !== "pending");
+  const items = list.flatMap(s => Object.values(s.plants || {}).filter(p => p.recQty > 0).map(p => ({ s, p })));
+  if (!items.length) { alert(`${ymLab(ym)} 초과발전 REC가 있는 발전사업자가 없습니다.`); return; }
+  btn.disabled = true; const t = btn.textContent;
+  try {
+    const doc = new jspdf.jsPDF({ unit: "pt", format: "a4" }), miss = []; await registerKoreanFont(doc);
+    items.forEach(({ s, p }, i) => { if (i) doc.addPage();
+      const D = recContractData(s, p), m = recContractMissing(D); if (m.length) miss.push(`${p.name}: ${m.join(", ")}`);
+      recContractDraw(doc, D); });
+    downloadBlob(doc.output("blob"), `공급인증서_매매계약서_${ym}_${items.length}건.pdf`);
+    if (miss.length) alert("빈칸으로 만든 항목 (계약관리에서 등록):\n" + miss.join("\n"));
+  } catch (e) { alert("오류: " + e.message); }
+  btn.disabled = false; btn.textContent = t;
 }
