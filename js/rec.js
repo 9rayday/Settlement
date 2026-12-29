@@ -448,13 +448,13 @@ function recYearHtml(sets, y) {
       if (s.xferAt) { x[m] = btn(s.key, "xfer", true, q, s.xferAt + " 이월 · 클릭하면 취소"); sx += q; T.x[m] += q; }
       else { nx += q; x[m] = btn(s.key, "xfer", false, "미이월", "REC 이월 완료 기록"); } });
     T.nr += nr; T.nx += nx;
-    return `<tr><td rowspan="2">${rEscR(recCustName(app))}</td><td>수령</td>${M.map(m => `<td class="num">${r[m]}</td>`).join("")}<td class="num"><b>${won(sr)}</b></td><td class="num">${nr ? `미수령대금 ${won(nr)}원` : "-"}</td></tr>
+    return `<tr><td rowspan="2">${rEscR(recCustName(app))}</td><td>수령</td>${M.map(m => `<td class="num">${r[m]}</td>`).join("")}<td class="num"><b>${won(sr)}</b></td><td class="num">${nr ? `${won(nr)}원` : "-"}</td></tr>
       <tr><td>이관</td>${M.map(m => `<td class="num">${x[m]}</td>`).join("")}<td class="num"><b>${sx}</b></td><td class="num">${nx || "-"}</td></tr>`;
   }).join("");
   const sumR = T.r.reduce((p, v) => p + v, 0), sumX = T.x.reduce((p, v) => p + v, 0);
   return `<div class="table-wrap" style="margin-top:10px"><table class="grid rec-table rec-year-sum"><tr><th>전기사용자</th><th>구분</th>${M.map(m => `<th>${m}월</th>`).join("")}<th>합계</th><th>미처리</th></tr>
     ${body || `<tr><td colspan="16" class="empty">${y}년 초과 REC 없음</td></tr>`}
-    <tr class="total"><td rowspan="2">합계</td><td>수령</td>${M.map(m => `<td class="num">${T.r[m] ? won(T.r[m]) : ""}</td>`).join("")}<td class="num"><b>${won(sumR)}</b></td><td class="num">${T.nr ? `미수령대금 ${won(T.nr)}원` : "-"}</td></tr>
+    <tr class="total"><td rowspan="2">합계</td><td>수령</td>${M.map(m => `<td class="num">${T.r[m] ? won(T.r[m]) : ""}</td>`).join("")}<td class="num"><b>${won(sumR)}</b></td><td class="num">${T.nr ? `${won(T.nr)}원` : "-"}</td></tr>
     <tr class="total"><td>이관</td>${M.map(m => `<td class="num">${T.x[m] || ""}</td>`).join("")}<td class="num"><b>${sumX}</b></td><td class="num">${T.nx || "-"}</td></tr></table></div>`;
 }
 function recStatusHtml() {
