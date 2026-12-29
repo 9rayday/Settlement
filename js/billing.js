@@ -230,8 +230,8 @@ function fillProvisionalForm(app, month) {
     setVal("cs_total", ""); ["cs_taxable", "cs_exempt", "pd_taxable", "pd_exempt"].forEach(id => setVal(id, 0));
     setVal("cs_ratio", ratesFor(prevMonth).rates.taxableRatio);
   }
-  // 오차정산서를 발행했으면 그 값을 그대로 쓰고 고칠 수 없게 (고치려면 오차정산서를 다시 발행)
-  ["cs_taxable", "cs_exempt", "pd_taxable", "pd_exempt"].forEach(id => { $(id).readOnly = !!carry; });
+  // 전월 오차정산서가 있으면 그 값을 자동으로 쓰고 칸을 숨김 (없을 때만 직접 입력)
+  ["cs_taxable", "cs_exempt", "pd_taxable", "pd_exempt"].forEach(id => { $(id).readOnly = !!carry; $(id).closest(".adj-item").style.display = carry ? "none" : ""; });
   $("csRowWrap").style.display = carry ? "none" : "";
   fillBillCfg(app, month);
   const bill = Store.get(`bill:${month}:${app}`, null);
