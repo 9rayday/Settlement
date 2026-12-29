@@ -509,8 +509,8 @@ async function recContractPdf(D) {
   recContractDraw(doc, D); return doc.output("blob");
 }
 function recContractDraw(doc, D) {
-  const X0 = 50, A = 72, B = 94, C = 116, Dx = 205, E = 340, F = 435, G = 545, MID = 375, H = 25;
-  let y = 60;
+  const X0 = 50, A = 72, B = 94, C = 116, Dx = 205, E = 340, F = 435, G = 545, MID = 375, H = 23;
+  let y = 40;
   doc.setLineWidth(0.6); doc.setDrawColor("#000000"); doc.setTextColor("#000000");
   const bold = (t, x, yy, o) => { doc.text(t, x, yy, o); doc.text(t, x + 0.3, yy, o); };
   const cell = (x1, x2, y1, h, t, o) => { o = o || {}; doc.rect(x1, y1, x2 - x1, h);
@@ -531,12 +531,15 @@ function recContractDraw(doc, D) {
   one("에 너 지 원", "태양광", C); one("설 비 용 량", s.cap ? `${Number(s.cap).toLocaleString()} kW` : "kW", C);
   cell(C, Dx, y, 34, "소 재 지"); cell(Dx, 285, y, 34, `(우편번호)\n${s.zip}`); cell(285, 470, y, 34, `(주소) ${s.site}`, { align: "left", size: 9 }); cell(470, G, y, 34, `(지역) ${s.region}`); y += 34;
   one("가 중 치", s.weight, C);
-  vlabel(B, C, y2, y - y2, "설비현황"); vlabel(A, B, y1, y - y1, "매도자"); vlabel(X0, A, y0, y - y0, "계약자");
+  vlabel(B, C, y2, y - y2, "설비현황"); vlabel(A, B, y1, y - y1, "매도자");
+  const y4 = y; // 위탁자 (고정)
+  two("상 호 명", "한화신한테라와트아워(주)", "사업자등록번호", "243-81-02905", B); two("대 표 자", "김한성", "전 화 번 호", "02-318-2309", B); one("주 소", "서울시 중구 삼일대로 363 장교빌딩 1107호", B);
+  vlabel(A, B, y4, y - y4, "위탁자"); vlabel(X0, A, y0, y - y0, "계약자");
   const y3 = y;
   cell(A, Dx, y, H, "계약기간(발전월)"); cell(Dx, G, y, H, D.period); y += H;
   cell(A, Dx, y, H, "계약단가"); cell(Dx, MID, y, H, `${D.recPrice.toLocaleString()} 원/REC`); cell(MID, G, y, H, `${D.mwhPrice.toLocaleString()} 원/MWh`); y += H;
   cell(A, Dx, y, H, "계약 매매량 (예상)"); cell(Dx, MID, y, H, `총 ${D.qty} REC (예상)`); cell(MID, G, y, H, `총 ${D.mwh.toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 })} MWh (예상)`); y += H;
-  cell(A, G, y, 58, "* 재생에너지 전기공급사업자(한화신한테라와트아워㈜)는 매수자를 대신하여 매도자에게 공급인증서 거래대금을 선지급하되(이하, \"선지급 거래대금\"), 매수자는 거래대금이 선지급된 공급인증서의 소유권 이전이 가능하게 된 시점 이후 재생에너지 전기공급사업자(한화신한테라와트아워㈜)의 청구에 따라 선지급 거래대금을 재생에너지 전기공급사업자(한화신한테라와트아워㈜)에게 정산하여 지급한다.", { align: "left", size: 8.5 }); y += 58;
+  cell(A, G, y, 58, "* 재생에너지 전기공급사업자(한화신한테라와트아워(주))는 매도자와 매수자를 대신하여 해당 매매계약에 따라 정산을 위탁받아 진행하며 매도자에게 공급인증서 거래대금을 선지급하되(이하 \"선지급 거래대금\"), 매수자는 거래대금이 선지급된 공급인증서의 소유권 이전이 가능하게 된 시점 이후 재생에너지 전기공급사업자(한화신한테라와트아워(주))의 청구에 따라 선지급 거래대금을 재생에너지 전기공급사업자(한화신한테라와트아워(주))에게 정산하여 지급한다.", { align: "left", size: 8.5 }); y += 58;
   vlabel(X0, A, y3, y - y3, "계약내용");
   cell(X0, Dx, y, H, "계약 보증금"); cell(Dx, G, y, H, "없음"); y += H;
   const yb = y; doc.setFontSize(10.5);
@@ -544,7 +547,7 @@ function recContractDraw(doc, D) {
   doc.text(D.date, G - 20, y + 100, { align: "right" });
   doc.text(`매 수 자   ${b.name}   대표이사 ${b.ceo}`, 250, y + 125); doc.text("(인)", G - 20, y + 125, { align: "right" });
   doc.text(`매 도 자   ${s.owner}   대표 ${s.ceo}`, 250, y + 145); doc.text("(인)", G - 20, y + 145, { align: "right" });
-  doc.text("위 탁 자   한화신한테라와트아워㈜   대표이사 김한성", 250, y + 165); doc.text("(인)", G - 20, y + 165, { align: "right" });
+  doc.text("위 탁 자   한화신한테라와트아워(주)   대표이사 김한성", 250, y + 165); doc.text("(인)", G - 20, y + 165, { align: "right" });
   y += 185; doc.rect(X0, yb, G - X0, y - yb);
   cell(X0, G, y, H, "※ 첨부서류: 계약 일반조건 등 발주자의 규정에 의한 필요서류", { align: "left" });
 }
