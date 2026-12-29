@@ -1,4 +1,4 @@
-/* ============ 초과발전량 REC 관리 (#page-rec) ============
+/* ============ 초과 REC 관리 (#page-rec) ============
  * 초과발전량(MWh) × REC 가중치 → REC 환산(6자리 절사). 정수 REC에 속한 초과발전량만 정산, 소수 REC는 다음 정산으로 이월.
  *   매매금액 = 계약가(원/MWh) × 정산 MWh − Σ(MWh × 시간별 SMP × 1000),  REC 단가 = 매매금액 / REC 수량
  *   계약가 = 발전소 계약의 REC 단가(그룹화 계약 표에서 설정, 없으면 발전사업자 계약단가) × 1000, REC 가중치 = 발전소 등록값
@@ -292,8 +292,8 @@ function renderRecPage() {
         <td>${pc.genUnit == null ? '<span class="tag bad">미설정 (그룹화 계약별 REC 단가)</span>' : '<span class="tag ok">설정됨</span>'}</td></tr>`).join("")}</table></div>
       ${need.some(x => !x.pc.weight) ? `<div class="rec-actions"><button class="btn secondary" id="recSaveCfg">가중치 저장</button></div>` : ""}</div>` : ""}
     ${recState.msg ? `<div class="notice ${/⚠/.test(recState.msg) ? "bad" : "warn"}" style="margin-bottom:12px;white-space:pre-line">${rEscR(recState.msg)}</div>` : ""}
-    ${v && R && (!v.n || vr) ? `<div class="card" id="recView"><div class="reg-head"><h2>${v.n ? `${rEscR(vr.name)} · ${ymLab(v.ym)} 초과발전량 REC 지급` : `${rEscR(recCustName(v.app))} · ${ymLab(v.ym)} 초과발전량 REC 정산`}</h2><button class="btn secondary" id="recViewClose">닫기</button></div>${v.n ? recGenHtml(vr) : recResultHtml(R)}</div>` : ""}
-    <div class="card"><h2>월별 REC 청구 현황</h2><div id="recCal">${recStatusHtml()}</div></div>`;
+    <div class="card"><h2>월별 REC 청구 현황</h2><div id="recCal">${recStatusHtml()}</div></div>
+    ${v && R && (!v.n || vr) ? `<div class="card" id="recView"><div class="reg-head"><h2>${v.n ? `${rEscR(vr.name)} · ${ymLab(v.ym)} 초과발전량 REC 지급` : `${rEscR(recCustName(v.app))} · ${ymLab(v.ym)} 초과발전량 REC 정산`}</h2><button class="btn secondary" id="recViewClose">닫기</button></div>${v.n ? recGenHtml(vr) : recResultHtml(R)}</div>` : ""}`;
   const sv = document.getElementById("recSaveCfg");
   if (sv) sv.onclick = async () => {
     const w = recW();
