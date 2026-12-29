@@ -104,7 +104,7 @@ async function saveSmp() {
   if (partial.length && !confirm(`${partial.length}일은 24시간이 다 채워지지 않았습니다. 그대로 저장할까요?`)) return;
   const where = await Store.set("smp:" + ym, out);
   if (where === "denied") return;
-  afterSmpChange();
+  await afterSmpChange();
   renderMarketPage();
   const s2 = document.getElementById("smpStatus"); s2.textContent = `${Number(ym.slice(4))}월 ${Object.keys(out).length}일 저장 · 초과발전량 REC 반영`; s2.className = "status ok";
 }
@@ -120,14 +120,15 @@ async function importSmpFiles(files) {
       }
     } catch (e) { done.push(`⚠ ${f.name}: ${e.message}`); }
   }
-  afterSmpChange();
+  await afterSmpChange();
   const last = done.filter(x => !/⚠/.test(x)).pop(); if (last) { mktState.year = last.slice(0, 4); mktState.month = last.slice(0, 4) + last.slice(5, 7); }
   renderMarketPage();
   const s2 = document.getElementById("smpStatus"); s2.textContent = done.length ? done.join(", ") : "시간별 SMP 표를 찾지 못했습니다"; s2.className = "status " + (done.length && !done.some(x => /⚠/.test(x)) ? "ok" : "warn");
 }
 // SMP가 바뀌면 초과발전량 REC 계산을 다시 (js/rec.js)
-function afterSmpChange() {
+async function afterSmpChange() {
   if (typeof recState !== "undefined") recState.result = null;
+  if (typeof recRefreshPending === "function") await recRefreshPending(); // SMP 가 없어 계산 못 한 달 다시 (자동 정산)
   if (typeof renderRecPage === "function" && document.getElementById("recPage") && document.getElementById("recPage").innerHTML) renderRecPage();
 }
 

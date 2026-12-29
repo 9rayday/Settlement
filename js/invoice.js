@@ -119,7 +119,10 @@ function calcInvoice(plant){
   const m = masterData[plant] || {};
   const unitPrice = (m["계약단가"]!==undefined && m["계약단가"]!=="" && m["계약단가"]!==null) ? Number(m["계약단가"]) : null;
   const feeRate = (m["수수료율"]!==undefined && m["수수료율"]!=="" && m["수수료율"]!==null) ? Number(m["수수료율"]) : DEFAULT_FEE_RATE;
-  const adj = adjustmentsByPlant[plant] || {};
+  const base = adjustmentsByPlant[plant] || {};
+  // 수기 추가 정산분 + 이 달로 청구한 초과발전량 REC 초과정산 (js/rec.js recGenItems, 오차정산서에서 [REC 청구 반영])
+  const recEx = typeof recGenItems === "function" && settleMonth ? recGenItems(plant, settleMonth) : [];
+  const adj = Object.assign({}, base, { extras: (base.extras || []).filter(x => !x.recKey).concat(recEx) });
   // 계약 위약금 (연간보장공급량 미달, 처리 방식 "청구서 차감") — js/performance.js
   const pen = (typeof penaltyDue === "function" && settleMonth) ? penaltyDue("gen", plant, settleMonth) : {amount:0, label:""};
   return genCalcParts({ supply: a.supply, unitPrice, feeRate, adj, penalty: pen.amount, penaltyLabel: pen.label });
@@ -136,7 +139,7 @@ function genCalcParts({ supply, unitPrice, feeRate, adj, penalty, penaltyLabel }
   const supplyValue = energyFee!=null ? energyFee - fee : null;
   const vat1 = supplyValue!=null ? Math.round(supplyValue*0.1) : null;
   const total = supplyValue!=null ? supplyValue + vat1 : null;
-  const extras = (adj.extras || []).filter(x => x && Number(x.amount)).map(x => ({ label: String(x.label || "추가 정산분"), amount: Math.round(Number(x.amount)) }));
+  const extras = (adj.extras || []).filter(x => x && Number(x.amount)).map(x => Object.assign({ label: String(x.label || "추가 정산분"), amount: Math.round(Number(x.amount)) }, x.recKey ? { recKey: x.recKey } : {}));
   const deductions = extras.concat(penalty ? [{ label: "위약금" + (penaltyLabel ? ` (${penaltyLabel})` : ""), amount: penalty }] : []);
   const deductTotal = deductions.reduce((t, x) => t + x.amount, 0);
   const supplyAfter = supplyValue!=null ? supplyValue - deductTotal : null;
@@ -337,7 +340,7 @@ function genExtraFill(){
   box.style.display = plants.length ? "" : "none";
   const old = (typeof Store !== "undefined" && settleMonth && (Store.get(`genpay:${settleMonth}`, null) || {}).plants) || {};
   const items = [];
-  plants.forEach(p => { const a = adjustmentsByPlant[p] || (old[p] && old[p].adj) || {}; (a.extras || []).forEach(x => items.push({ plant: p, label: x.label, amount: x.amount })); });
+  plants.forEach(p => { const a = adjustmentsByPlant[p] || (old[p] && old[p].adj) || {}; (a.extras || []).filter(x => !x.recKey).forEach(x => items.push({ plant: p, label: x.label, amount: x.amount })); }); // REC 초과정산(자동)은 입력란에 넣지 않음
   host.innerHTML = items.map(genExtraRowHtml).join("");
 }
 function genExtraRead(){

@@ -113,7 +113,6 @@ function provisionalFormHtml() {
       ${fieldHtml("납부기한 (매월 N일)", `<input type="number" id="cfg_pay" min="1" max="31" step="1">`)}
       ${fieldHtml("특이사항", `<input id="bill_note">`)}</div>
     <div class="bill-extra"><div class="bill-extra-head"><label>추가 항목</label><button type="button" class="btn secondary bx-add" id="bxAdd" title="추가">+</button></div><div id="bxRows"></div></div>
-    <div class="rec-bill"><label>REC 청구</label><select id="recBillSel"></select><button class="btn secondary" id="recBillAdd">추가</button></div>
     <div class="row" style="margin-top:10px"><button class="btn accent" id="calcBtn">가정산서 계산</button><span id="cfgStatus" class="status warn" style="background:none"></span></div></div>`;
 }
 
@@ -152,8 +151,11 @@ function trueUpFormHtml() {
         ${fieldHtml("특이사항", `<input id="tu_note">`)}</div></div>
     <div class="card"><h2>추가 정산분 (수기)</h2>
       <div class="adj-grid">
-        ${fieldHtml("항목명", `<input id="ex_label" placeholder="예: 3월 추가 정산분">`)}${numField("추가 정산분 (과세)", "ex_taxable", 0)}${numField("추가 정산분 (비과세)", "ex_exempt", 0)}</div>
-      <div class="row" style="margin-top:10px"><button class="btn accent" id="calcBtn">오차정산 계산</button></div></div>`;
+        ${fieldHtml("항목명", `<input id="ex_label" placeholder="예: 3월 추가 정산분">`)}${numField("추가 정산분 (과세)", "ex_taxable", 0)}${numField("추가 정산분 (비과세)", "ex_exempt", 0)}</div></div>
+    <div class="card"><h2>추가 정산분 (자동)</h2>
+      <div id="tuRecList"></div>
+      <div class="row" style="margin-top:10px"><button class="btn secondary" id="tuRecApply">REC 청구 반영</button><span id="tuRecStatus" class="status warn" style="background:none"></span></div>
+      <div class="row" style="margin-top:14px"><button class="btn accent" id="calcBtn">오차정산 계산</button></div></div>`;
 }
 
 function renderBillingBody() {
@@ -236,9 +238,7 @@ function fillProvisionalForm(app, month) {
   fillBillCfg(app, month);
   const bill = Store.get(`bill:${month}:${app}`, null);
   const items = ((bill && bill.invFull && bill.invFull.extraItems) || []).slice();
-  recDefaultKeys(app, month, bill).forEach(k => { if (!items.some(x => x.recKey === k)) items.push(...recExtraRows(k)); }); // 청구 지정·발행 때 넣은 REC 정산
-  fillBillExtras(items);
-  fillRecBill(app, month);
+  fillBillExtras(items); // 예전에 넣은 REC 줄(recKey)도 그대로 — 새 REC 청구는 오차정산서 "추가 정산분 (자동)"에서
 }
 
 /* ---------- 추가 항목 (수기, 과세): 항목 · 금액 · 비고 → 전월 차액 다음, 공급가액(전월 차액 반영 후)에 포함 ---------- */
@@ -267,38 +267,53 @@ function readBillExtras() {
 }
 const billRecKeys = () => Array.from(new Set(Array.from(document.querySelectorAll("#bxRows .bx-row[data-rec]")).map(r => r.dataset.rec)));
 
-/* ---------- REC 청구: 확정한 초과발전량 REC 정산(recset:)을 가정산서에 추가 ----------
- * 기본값 = 초과발전량 REC 화면에서 이 달 가정산서로 청구 지정(billTo)한 정산, 지정이 없으면 발생월(정산 기간 끝)이 정산월 2달 전인 정산.
- * 다른 달 가정산서에 이미 넣은 정산은 목록에서 빼고, 다른 달로 청구 지정한 정산은 기본으로 넣지 않는다. */
-const recBillLabel = s => `${s.from === s.to ? monthLabel(s.from) : monthLabel(s.from) + "~" + monthLabel(s.to)} 발생 · ${s.totals.recQty} REC · ${won(s.totals.amount)}${s.fee ? " + 수수료 " + won(s.fee) : ""}`;
-function recBillCandidates(app, month) {
-  if (typeof recSettlements !== "function") return [];
-  return recSettlements(app).filter(s => s.totals && s.totals.amount && (!s.billedIn || s.billedIn === month));
-}
-// 처음 열 때 넣을 REC 정산: 발행한 가정산서에 넣은 것 + 이 달로 청구 지정한 것 (발행 전이면 발생월이 2달 전인 것)
-function recDefaultKeys(app, month, bill) {
-  const cands = recBillCandidates(app, month), twoBefore = prevYm(prevYm(month));
-  if (bill && bill.recBilled) return bill.recBilled.filter(k => cands.some(s => s.key === k)).concat(cands.filter(s => s.billTo === month && !bill.recBilled.includes(s.key)).map(s => s.key));
-  return cands.filter(s => s.billedIn === month || s.billTo === month || (!s.billTo && s.to === twoBefore)).map(s => s.key);
-}
-// REC 정산 1건 → 추가 항목 두 줄 (매매금액 · 거래수수료)
+/* ---------- 초과발전량 REC 청구 (오차정산서 "추가 정산분 (자동)") ----------
+ * 자동 정산된 REC(js/rec.js recAutoSettle) 중 청구 전인 것을 체크 → [REC 청구 반영]
+ *   전기사용자: 오차정산서 정정(B)에 "N월 REC 정산 · N월 REC 수수료" 과세 줄 → 차이가 다음 달 가정산서 전월 차액(과세)으로
+ *   발전사업자: 같은 달 발전사업자 정산서에 "YY년 N월 REC 초과정산" 차감 (js/invoice.js calcInvoice → recGenItems) */
 const REC_NOTE = "초과발전량 REC 엑셀 파일 참조";
-function recExtraRows(k) {
-  const s = Store.get(k, null); if (!s || !s.totals) return [];
-  const per = s.from === s.to ? monthLabel(s.from) : `${monthLabel(s.from)}~${monthLabel(s.to)}`;
-  return [{ label: `${per} 초과발전량 REC 정산`, amount: s.totals.amount, note: REC_NOTE, recKey: k }]
-    .concat(s.fee ? [{ label: `${per} 초과발전량 REC 거래수수료`, amount: s.fee, note: REC_NOTE, recKey: k }] : []);
+function tuRecItems() {
+  return (billState.tuRecKeys || []).flatMap(k => { const s = Store.get(k, null); if (!s || !s.totals) return [];
+    const per = recPer(s);
+    return [{ label: `${per} REC 정산`, amount: s.totals.amount, note: REC_NOTE, recKey: "tu|" + k }].concat(s.fee ? [{ label: `${per} REC 수수료`, amount: s.fee, note: REC_NOTE, recKey: "tu|" + k }] : []); });
 }
-function fillRecBill(app, month) {
-  const cands = recBillCandidates(app, month);
-  const draw = billState.recDraw = () => {
-    const sel = $("recBillSel"), used = billRecKeys(), rest = cands.filter(s => !used.includes(s.key));
-    sel.innerHTML = rest.length ? rest.map(s => `<option value="${esc(s.key)}">${esc(recBillLabel(s))}</option>`).join("") : `<option value="">-</option>`;
-    $("recBillAdd").disabled = !rest.length;
-  };
-  $("recBillAdd").onclick = () => { const k = $("recBillSel").value; if (!k || billRecKeys().includes(k)) return;
-    $("bxRows").insertAdjacentHTML("beforeend", recExtraRows(k).map(bxRowHtml).join("")); bindBillExtras(); draw(); };
-  draw();
+function renderTuRec(app, month) {
+  const host = $("tuRecList"); if (!host || typeof recTrueUpCandidates !== "function") return;
+  const cands = recTrueUpCandidates(app, month), keys = billState.tuRecKeys || [];
+  const pend = recSettlements(app).filter(s => s.status === "pending" && s.to <= month);
+  host.innerHTML = (pend.length ? `<div class="notice bad" style="margin-bottom:8px">${pend.map(s => `${monthLabel(s.from)}: ${(s.issues || []).map(esc).join(" / ")}`).join("<br>")}</div>` : "")
+    + (cands.length ? cands.map(s => `<label class="tu-rec"><input type="checkbox" class="tu-rec-chk" value="${esc(s.key)}"${keys.includes(s.key) ? " checked" : ""}>
+        <span>${recPer(s)} REC 정산 <b>${won(s.totals.amount)}</b></span><span>${recPer(s)} REC 수수료 <b>${won(s.fee || 0)}</b></span><span class="perf-sub">${s.totals.recQty} REC${s.from.slice(0, 4) !== month.slice(0, 4) ? " · " + s.from.slice(0, 4) + "년" : ""}</span></label>`).join("")
+      : `<div class="perf-sub">청구할 초과발전량 REC 없음</div>`);
+  $("tuRecApply").disabled = !cands.length;
+}
+async function applyTuRec() {
+  const app = $("groupSel").value, month = billState.kpx.groups[app].month;
+  const keys = Array.from(document.querySelectorAll(".tu-rec-chk:checked")).map(i => i.value);
+  const marks = [];
+  recTrueUpCandidates(app, month).forEach(s => {
+    const cur = Store.get(s.key, null); if (!cur) return;
+    if (keys.includes(s.key) && (cur.tuIn !== month || cur.genIn !== month)) marks.push([s.key, Object.assign({}, cur, { tuIn: month, genIn: month })]);
+    if (!keys.includes(s.key) && cur.tuIn === month) { const c = Object.assign({}, cur); delete c.tuIn; delete c.genIn; marks.push([s.key, c]); }
+  });
+  if (marks.length && (await Store.setMany(marks)) === "denied") return;
+  billState.tuRecKeys = keys;
+  const gp = Store.get(`genpay:${month}`, null);
+  $("tuRecStatus").textContent = keys.length ? `반영됨 · ${monthLabel(month)} 발전사업자 정산서 차감${gp ? " (발전대금 계산을 다시 해야 반영)" : ""}` : "REC 청구 해제";
+  renderTuRec(app, month);
+  if (billState.result && billState.result.mode === "trueup") runTrueUp();
+}
+// 오차정산서 계산 때: 그 달 초과발전량·REC 정산이 아직 없으면 만든다 (발행하면 확정 값으로 다시)
+async function tuEnsureRec(R, force) {
+  if (typeof recAutoSettle !== "function" || !billState.kpx || !billState.kpx.groups[R.app]) return;
+  if (!force && Store.get(`recx:${R.month}:${R.app}`, null) && Store.get(recSetKey(R.app, R.month), null) && Store.get(recSetKey(R.app, R.month), null).from) return;
+  const byPlant = {};
+  settleGroup(billState.kpx.groups[R.app], billState.ami, R.rates, (d, h, m) => {
+    Object.keys(m.excess).forEach(p => { if (m.excess[p] > 0) (byPlant[p] || (byPlant[p] = [])).push([Number(d.date.slice(8)), h, m.excess[p]]); });
+  });
+  if ((await recSaveTrueUpExcess(R.app, R.month, byPlant)) === "denied") return;
+  await recAutoSettle(R.app, R.month);
+  if ($("groupSel") && $("groupSel").value === R.app) renderTuRec(R.app, R.month);
 }
 
 function splitConfirmed() {
@@ -702,6 +717,10 @@ function fillTrueUpForm(app, month) {
   }
   // 추가 정산분을 바꾸면 차액(다음 달 반영)을 다시 계산
   ["ex_taxable", "ex_exempt"].forEach(id => { $(id).onchange = () => { if (billState.result && billState.result.mode === "trueup") runTrueUp(); }; });
+  // 추가 정산분 (자동): 발행한 오차정산서의 REC, 없으면 이 달로 반영해 둔 REC
+  billState.tuRecKeys = saved && saved.recKeys ? saved.recKeys.slice() : (typeof recTrueUpCandidates === "function" ? recTrueUpCandidates(app, month).filter(s => s.tuIn === month).map(s => s.key) : []);
+  $("tuRecApply").onclick = applyTuRec; $("tuRecStatus").textContent = "";
+  renderTuRec(app, month);
 }
 
 function readProvisional(month, app) {
@@ -765,16 +784,18 @@ function runTrueUp() {
     const conf = Engine.invoice(match, R_CTX = { netOverride, unitPrice: P.customer.unitPrice, priceSplits: safeSplits(Registry.priceSplits(P.app, P.g.month, match.supplyByPlant)), demandRegion: P.customer.demandRegion, demandGrid: P.customer.demandGrid, demandNode: P.customer.demandNode, plants: P.plants,
       confirmedSurcharge: (A && A.confirmedSurcharge) || prov.confirmedSurcharge || { taxable: 0, exempt: 0 },
       prevDiff: (A && A.prevDiff) || prov.prevDiff || { taxable: 0, exempt: 0 },
-      penalty: A && A.penalty ? { amount: A.penalty, label: A.penaltyLabel } : null, recItems: A && A.recItems ? A.recItems : [], extraItems: A && A.extraItems ? A.extraItems : [] }, P.rates);
+      penalty: A && A.penalty ? { amount: A.penalty, label: A.penaltyLabel } : null, recItems: A && A.recItems ? A.recItems : [], extraItems: (A && A.extraItems ? A.extraItems : []).concat(tuRecItems()) }, P.rates); // REC 청구 줄은 정정(B)에만
     const diff = Engine.trueUpDiff(prov, conf);
     // 차액 = 비교 결과 + 수기 추가 정산분 (직접 고친 값은 다시 계산하면 덮어씀) → 다음 달 가정산서의 전월 차액
     const exT = Math.round(Number($("ex_taxable").value) || 0), exE = Math.round(Number($("ex_exempt").value) || 0);
-    setVal("pd_taxable", diff.taxable + exT);
+    const recT = tuRecItems().reduce((t, x) => t + x.amount, 0); // REC 청구 (과세) → 다음 달 전월 차액
+    setVal("pd_taxable", diff.taxable + exT + recT);
     const aFund = A ? A.fund : prov.fund;
     if (aFund != null) setVal("pd_exempt", conf.fund - aFund + exE); // 비과세 차액 = 전력산업기반기금 차이 + 추가 정산분
     else if (exE) setVal("pd_exempt", exE);
     billState.result = { mode: "trueup", preview: P.preview, err: err.slice(), app: P.app, month: P.g.month, customer: P.customer, rates: P.rates, loss: P.loss, days: P.days, monthly: P.monthly, match, conf, prov, diff, warn, netOverride, ctx: R_CTX };
     renderTrueUpResult();
+    if (!P.preview) tuEnsureRec(billState.result).catch(e => console.warn("[rec]", e)); // 그 달 초과발전량 REC 자동 정산
   } catch (e) { out.innerHTML = `<div class="notice bad">계산 오류: ${esc(e.message)}</div>`; }
 }
 
@@ -904,7 +925,7 @@ function trueUpHtml(R) {
     line(`${prevM}월 확정 부가정산금 (과세)`, cs.taxable, conf.confirmedSurcharge.taxable),
     line("공급가액 (전월 차액 반영 전)", aVal("supplyBefore"), conf.supplyBefore, { cls: "total" }),
     line("전월 차액 (과세)", pd.taxable, conf.prevDiff.taxable),
-    ...(conf.extraItems || []).map(x => line(esc(x.label), x.amount, x.amount, { note: esc(x.note) })),
+    ...(conf.extraItems || []).map(x => String(x.recKey).startsWith("tu|") ? exLine(esc(x.label), x.amount) : line(esc(x.label), x.amount, x.amount, { note: esc(x.note) })),
     line("공급가액 (전월 차액 반영 후)", aVal("supplyAfter"), conf.supplyAfter, { cls: "total" }),
     ...(exT ? [exLine(`${exLabel} (과세)`, exT)] : []),
     line("부가가치세", aVal("vatTotal"), conf.vatTotal, { note: "공급가액 (전월 차액 반영 후) × 10%" }),
@@ -958,19 +979,13 @@ async function saveTrueUp() {
     provisional: pick(R.prov), confirmedCalc: pick(R.conf),
     diff: { supply: R.diff.supply, energy: R.diff.energy, net: R.diff.net, fee: R.diff.fee, taxable: R.diff.taxable },
     expectedSurcharge: R.prov.expectedSurcharge == null ? null : R.prov.expectedSurcharge,
-    netConfirmed: R.netOverride || {}
+    netConfirmed: R.netOverride || {}, recKeys: (billState.tuRecKeys || []).slice()
   }, R.fields, { savedAt: new Date().toISOString(), docDate: todayYmd(), snap: archSnap(R) });
   const where = await Store.set(key, rec);
   if (where === "remote" && typeof Drive !== "undefined") Drive.saveCust(R, "trueup", "billSaveStatus"); // 구글 드라이브 자동 저장 (js/drive.js)
   $("billSaveStatus").textContent = (where === "remote" ? "발행 완료 (구글시트)" : "이 브라우저에만 저장됨") + ` → ${monthLabel(nextYm(R.month))} 가정산서에 자동 반영`;
-  // 초과발전량 REC: 확정 데이터로 계산한 발전소별 시간별 초과발전량 저장 (js/rec.js)
-  if (where !== "denied" && typeof recSaveTrueUpExcess === "function" && billState.kpx && billState.kpx.groups[R.app]) {
-    const byPlant = {};
-    settleGroup(billState.kpx.groups[R.app], billState.ami, R.rates, (d, h, m) => {
-      Object.keys(m.excess).forEach(p => { if (m.excess[p] > 0) (byPlant[p] || (byPlant[p] = [])).push([Number(d.date.slice(8)), h, m.excess[p]]); });
-    });
-    await recSaveTrueUpExcess(R.app, R.month, byPlant);
-  }
+  // 초과발전량 REC: 확정 데이터로 시간별 초과발전량 저장 → 그 달 REC 다시 정산 (js/rec.js, 청구에 넣은 달은 고정)
+  if (where !== "denied") await tuEnsureRec(R, true);
   renderFlow(R.app, R.month);
 }
 

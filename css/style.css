@@ -783,3 +783,7 @@ table.grid.ex-table th, table.grid.ex-table td, table.grid.ex-detail th, table.g
 .mail-grid input{ width:100%; min-width:0; box-sizing:border-box; height:36px; }
 .bx-row select{ width:100%; min-width:0; box-sizing:border-box; height:36px; }
 #genExtra{ margin-top:16px; }
+.tu-rec{ display:flex; gap:18px; align-items:center; padding:8px 2px; border-bottom:1px solid var(--line); font-size:13px; cursor:pointer; }
+.tu-rec input{ margin:0; }
+.rec-todo{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:12.5px; }
+.rec-todo .notice{ flex-basis:100%; }

@@ -5,7 +5,11 @@
  *   용역 수수료 = 정산 MWh × (그 계약의 전기사용자 계약단가 − REC 단가) × 1000 — 매매금액과 별도로 전기사용자에게 청구, 합계에서 한 번 반올림
  *   부가세 = 매매금액 합계 × 10%, 수수료 × 10% (각각 반올림)
  *   (전기사용자 부담 = 매매금액 + 용역 수수료 = 전기사용자 계약단가 기준)
- * 초과발전량은 전기사용자 오차정산서를 발행할 때 계산한 시간별 값(recx:YYYYMM:신청번호)을 쓴다. 시간별 SMP는 업로드.
+ * 초과발전량은 전기사용자 오차정산서를 계산·발행할 때 계산한 시간별 값(recx:YYYYMM:신청번호)을 쓴다. 시간별 SMP는 업로드.
+ * 자동 정산 (recAutoSettle): 오차정산서를 계산하면 그 달 REC 를 바로 정산해 recset:<신청번호>:YYYYMM-YYYYMM 에 기록 (소수 REC 는 다음 달로 이월)
+ *   SMP·가중치·단가가 없으면 status "pending" + issues 로 남기고, SMP·가중치를 저장하면 다시 계산 (recRefreshPending)
+ *   청구: 오차정산서의 "추가 정산분 (자동)"에서 체크 → tuIn(오차정산서 월) · genIn(발전사업자 정산월) 기록 → 이후 그 달은 고정
+ *   예전 방식(가정산서 추가 항목으로 청구)은 billedIn 으로 남아 있다
  * 정수(μMWh·μREC, 1/100원) 단위로 계산해 엑셀과 정확히 일치한다.
  */
 const REC = (() => {
@@ -137,6 +141,8 @@ async function recOnFiles(files) {
       if (saved) msgs.push(`${file.name}: ${saved.join(", ") || "변경 없음"}`);
     } catch (e) { msgs.push(`⚠ ${file.name}: ${e.message}`); }
   }
+  const n = await recRefreshPending();
+  if (n) msgs.push(`계산 못 한 ${n}개월 다시 계산`);
   recState.msg = msgs.join("\n");
   renderRecPage();
 }
@@ -208,7 +214,6 @@ function recCompute(app, from, to) {
   const idx = recExcessIndex(), warn = [];
   const prev = recSettlements(app).filter(s => s.to < from).pop();
   if (prev && ymAdd(prev.to, 1) !== from) warn.push(`직전 정산(${ymLab(prev.from)}~${ymLab(prev.to)}) 이후 ${ymLab(ymAdd(prev.to, 1))}부터 빠진 달이 있습니다.`);
-  if (recSettlements(app).some(s => !(s.to < from || s.from > to))) warn.push("확정한 정산 기간과 겹칩니다. 확정하면 덮어씁니다.");
   if (!recBaseContract(app).price) warn.push("전기사용자 계약단가 없음 — 수수료 0원");
   const rows = [], missingSmp = [], noGenUnit = [];
   Object.values(idx).filter(e => (e.app || "") === app).sort((a, b) => a.name.localeCompare(b.name)).forEach(e => {
@@ -237,17 +242,6 @@ function recCompute(app, from, to) {
   return { app, from, to, rows, warn, prev, base: recBaseContract(app), recPrices: recContractPrices(app),
     totals: { recQty: ok.reduce((t, r) => t + r.recQty, 0), amount, eligibleU: ok.reduce((t, r) => t + r.eligibleU, 0), carryRecU: ok.reduce((t, r) => t + r.carryRecU, 0) },
     fee, vat, billTotal: amount + fee + vat.amount + vat.fee, missingSmp: missingSmp.length };
-}
-
-async function recConfirm() {
-  const R = recState.result; if (!R) return;
-  if (R.rows.some(r => r.err)) { alert("REC 가중치가 없는 발전소가 있습니다."); return; }
-  if (R.missingSmp && !confirm(`SMP 없는 시간 ${R.missingSmp}개가 0원으로 계산됐습니다. 확정할까요?`)) return;
-  const clears = recSettlements(R.app).filter(s => !(s.to < R.from || s.from > R.to)).map(s => [s.key, {}]); // 겹치는 기존 확정은 비운다
-  const plants = {};
-  R.rows.forEach(r => { plants[REC.norm(r.name)] = { name: r.name, weight: r.pc.weight, contract: r.pc.price, feeRate: r.pc.feeRate, recQty: r.recQty, eligibleU: r.eligibleU, smpSum: r.smpSum, amount: r.amount, fee: r.fee, recPrice: r.recPrice, recPerMwh: r.recPerMwh, carryRecU: r.carryRecU, carryInU: r.carryIn, carry: r.carry }; });
-  const where = await Store.setMany(clears.concat([[`recset:${R.app || "-"}:${R.from}-${R.to}`, { app: R.app, from: R.from, to: R.to, plants, totals: R.totals, fee: R.fee, vat: R.vat, billTotal: R.billTotal, recPrices: R.recPrices, contract: R.base.price, savedAt: new Date().toISOString() }]])); // 비우기 + 새 확정을 한 번에 (같은 키면 새 값)
-  if (where !== "denied") { recState.msg = `${recCustName(R.app)} ${ymLab(R.from)}~${ymLab(R.to)} 확정`; renderRecPage(); }
 }
 
 function recExportExcel() {
@@ -311,29 +305,27 @@ function renderRecPage() {
         <a class="rec-smp" href="#rate-market">시간대별 SMP ${smpMonths.length ? smpMonths.map(ymLab).join(", ") : "없음"}</a></div>
       <div id="recResult">${recState.result && recState.result.app === app ? recResultHtml(recState.result) : ""}</div>
     </div>
-    <div class="card"><h2>초과발전량 REC 현황</h2><div id="recCal">${recCalendarHtml()}</div></div>
-    <div class="card"><h2>확정 이력</h2>${recHistoryHtml()}</div>`;
+    <div class="card"><h2>월별 REC 청구 현황</h2><div id="recCal">${recStatusHtml()}</div></div>`;
   if (document.getElementById("recSaveCfg")) document.getElementById("recSaveCfg").onclick = async () => {
     const w = recW();
     host.querySelectorAll(".rec-w").forEach(i => { const n = i.dataset.n; w[n] = Object.assign({}, w[n], { weight: i.value === "" ? null : Number(i.value) }); });
     if ((await Store.set("recw", w)) === "denied") return;
-    recState.msg = "저장됨"; recState.result = null; renderRecPage();
+    const n = await recRefreshPending();
+    recState.msg = "저장됨" + (n ? ` · 계산 못 한 ${n}개월 다시 계산` : ""); recState.result = null; renderRecPage();
   };
   document.getElementById("recApp").onchange = e => { recState.app = e.target.value; recState.from = ""; recState.result = null; recState.msg = ""; renderRecPage(); };
   document.getElementById("recFrom").onchange = e => { recState.from = e.target.value; if (recState.to < recState.from) recState.to = recState.from; recState.result = null; renderRecPage(); };
   document.getElementById("recTo").onchange = e => { recState.to = e.target.value; recState.result = null; renderRecPage(); };
   document.getElementById("recCalc").onclick = () => { try { recState.msg = ""; recState.result = recCompute(recState.app, recState.from, recState.to); } catch (e) { recState.msg = "⚠ " + e.message; } renderRecPage(); };
-  const cf = document.getElementById("recConfirm"); if (cf) cf.onclick = recConfirm;
   host.querySelectorAll(".rec-open").forEach(a => a.onclick = e => { e.preventDefault();
     const r = recState.result && recState.result.rows.find(x => REC.norm(x.name) === a.dataset.n);
     const box = document.getElementById("recPlantDetail"); if (!r || !box) return;
     box.innerHTML = box.dataset.n === a.dataset.n ? "" : recPlantDetailHtml(r); box.dataset.n = box.innerHTML ? a.dataset.n : ""; });
   const ex = document.getElementById("recExcel"); if (ex) ex.onclick = recExportExcel;
-  const bs = document.getElementById("recBillSet"); if (bs) { bs.onclick = () => recSetBillTo(false); document.getElementById("recBillClear").onclick = () => recSetBillTo(true); }
-  host.querySelectorAll(".rec-del").forEach(b => b.onclick = async () => { if (!confirm("확정을 취소할까요?")) return; await Store.set(b.dataset.k, {}); renderRecPage(); });
-  host.querySelectorAll(".rec-year").forEach(b => b.onclick = () => { recState.year = Number(b.dataset.y); document.getElementById("recCal").innerHTML = recCalendarHtml(); bindRecYear(host); });
+  bindRecYear(host);
+  if (!recState.refreshed) { recState.refreshed = true; recRefreshPending().then(n => { if (n) renderRecPage(); }); } // 열 때 한 번: SMP 등이 새로 들어왔으면 계산 못 한 달 다시
 }
-function bindRecYear(host) { host.querySelectorAll(".rec-year").forEach(b => b.onclick = () => { recState.year = Number(b.dataset.y); document.getElementById("recCal").innerHTML = recCalendarHtml(); bindRecYear(host); }); }
+function bindRecYear(host) { host.querySelectorAll(".rec-year").forEach(b => b.onclick = () => { recState.year = Number(b.dataset.y); document.getElementById("recCal").innerHTML = recStatusHtml(); bindRecYear(host); }); }
 
 function recResultHtml(R) {
   const won = n => Math.round(n).toLocaleString(), dec = n => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -353,7 +345,7 @@ function recResultHtml(R) {
       <tr><td>REC 거래수수료</td><td class="num">${won(R.fee)}</td><td class="num">${won(R.vat.fee)}</td><td class="num">${won(R.fee + R.vat.fee)}</td></tr>
       <tr class="total"><td>합계</td><td class="num">${won(R.totals.amount + R.fee)}</td><td class="num">${won(R.vat.amount + R.vat.fee)}</td><td class="num"><b>${won(R.billTotal)}</b></td></tr></table></div>
     <div id="recPlantDetail"></div>
-    <div class="rec-actions"><button class="btn accent" id="recConfirm">정산 확정</button><button class="btn secondary" id="recExcel">Excel 다운</button></div>`;
+    <div class="rec-actions"><button class="btn secondary" id="recExcel">Excel 다운</button></div>`;
 }
 // 발전소별 요약 (정산 엑셀의 발전소 시트 상단과 같은 항목) — 청구 기준
 function recPlantDetailHtml(r) {
@@ -364,59 +356,83 @@ function recPlantDetailHtml(r) {
   return `<table class="grid rec-detail">${rows.map(([k, v]) => `<tr><th>${k}</th><td class="num">${v}</td></tr>`).join("")}</table>`;
 }
 
-// 초과발전량 REC 현황: 전기사용자 × 월 (REC 발생량 · 정산 여부), 미정산 REC
-function recCalendarHtml() {
-  const idx = recExcessIndex(), sets = recAllSettlements();
-  const years = [...new Set(Object.values(idx).flatMap(e => Object.keys(e.months).map(m => Number(m.slice(0, 4)))).concat([Number(todayYmd().slice(0, 4))]))].sort();
-  const y = recState.year && years.includes(recState.year) ? recState.year : years[years.length - 1];
-  const months = Array.from({ length: 12 }, (_, i) => `${y}${String(i + 1).padStart(2, "0")}`);
-  const byApp = {}; Object.values(idx).forEach(e => (byApp[e.app || ""] || (byApp[e.app || ""] = [])).push(e));
-  const recOfMonth = (e, ym) => { const w = recPlantCfg(e.name, e.app).weight; if (!w) return null; const w4 = Math.round(w * 10000); return (e.months[ym] || []).reduce((t, r) => t + Math.floor(r[2] * w4 / 10000), 0); };
-  const settledIn = (app, ym) => sets.find(s => (s.app || "") === app && s.from <= ym && ym <= s.to);
-  const rowsHtml = Object.keys(byApp).sort((a, b) => recCustName(a).localeCompare(recCustName(b))).map(app => {
-    const plants = byApp[app]; let openU = 0, missingW = false;
-    const cells = months.map(ym => {
-      if (!plants.some(e => e.months[ym])) return `<td class="rc-none">-</td>`;
-      let rec = 0; plants.forEach(e => { const v = recOfMonth(e, ym); if (v == null) missingW = true; else rec += v; });
-      const st = settledIn(app, ym); if (!st) openU += rec;
-      return `<td class="${st ? "rc-done" : "rc-open"}"><b>${recFmt(rec, 3)}</b><span>${st ? "정산" : "미정산"}</span></td>`;
-    }).join("");
-    plants.forEach(e => Object.keys(e.months).forEach(ym => { if (!ym.startsWith(String(y)) && !settledIn(app, ym)) { const v = recOfMonth(e, ym); if (v != null) openU += v; } }));
-    const lastSet = sets.filter(s => (s.app || "") === app).sort((a, b) => a.to.localeCompare(b.to)).pop();
-    const carryU = lastSet ? Object.values(lastSet.plants || {}).reduce((t, p) => t + (p.carryRecU || 0), 0) : 0, open = openU + carryU;
-    const yearSets = sets.filter(s => (s.app || "") === app && s.to.startsWith(String(y)));
-    return `<tr><td class="rc-name">${rEscR(recCustName(app))}${missingW ? ' <span class="tag bad">가중치</span>' : ""}</td>${cells}
-      <td class="rc-sum"><b class="${open >= 1e6 ? "rc-alert" : ""}">${recFmt(open, 3)}</b>${open >= 1e6 ? `<span>정산 가능 ${Math.floor(open / 1e6)}</span>` : ""}</td>
-      <td class="rc-sum"><b>${yearSets.reduce((t, s) => t + (s.totals ? s.totals.recQty : 0), 0)}</b><span>${Math.round(yearSets.reduce((t, s) => t + (s.totals ? s.totals.amount : 0), 0)).toLocaleString()} 원</span></td></tr>`;
-  }).join("");
-  return `<div class="rec-years">${years.map(v => `<button class="btn ${v === y ? "accent" : "secondary"} rec-year" data-y="${v}">${v}</button>`).join("")}</div>
-    <div class="table-wrap"><table class="grid rec-cal"><tr><th>전기사용자</th>${months.map(m => `<th>${Number(m.slice(4))}월</th>`).join("")}<th>미정산 REC</th><th>${y} 정산 REC</th></tr>
-      ${rowsHtml || `<tr><td colspan="15" class="empty">없음</td></tr>`}</table></div>`;
+/* ---------- 자동 정산 ---------- */
+const recSetKey = (app, ym) => `recset:${app || "-"}:${ym}-${ym}`;
+const recFrozen = s => !!(s && (s.tuIn || s.billedIn)); // 청구에 넣은 달은 다시 계산하지 않음
+// 그 달(YYYYMM) REC 를 계산해 기록. 반환 { status: "ok"|"pending"|"frozen"|"none", issues }
+async function recAutoSettle(app, ym, noChain) {
+  const key = recSetKey(app, ym), cur = Store.get(key, null);
+  if (recFrozen(cur)) return { status: "frozen", issues: [] };
+  if (recSettlements(app).some(s => s.key !== key && s.from <= ym && ym <= s.to)) return { status: "frozen", issues: [] }; // 예전에 기간으로 확정한 달
+  const R = recCompute(app, ym, ym);
+  if (!R.rows.length) { if (cur && cur.from) await Store.set(key, {}); return { status: "none", issues: [] }; }
+  const issues = [];
+  if (R.missingSmp) issues.push(`${ymLab(ym)} 시간대별 SMP 없음 (${R.missingSmp}시간) — 시장가격 화면에서 SMP를 올리세요`);
+  R.rows.filter(r => r.err).forEach(r => issues.push(`${r.name}: ${r.err} — 발전소 등록 또는 REC 화면에서 가중치를 넣으세요`));
+  R.rows.filter(r => !r.err && r.pc.genUnit == null).forEach(r => issues.push(`${r.name}: REC 단가·발전사업자 계약단가 없음`));
+  if (!R.base.price) issues.push("전기사용자 계약단가 없음 — 수수료 0원");
+  const plants = {};
+  R.rows.filter(r => !r.err).forEach(r => { plants[REC.norm(r.name)] = { name: r.name, weight: r.pc.weight, contract: r.pc.price, feeRate: r.pc.feeRate, recQty: r.recQty, eligibleU: r.eligibleU, smpSum: r.smpSum, amount: r.amount, fee: r.fee, recPrice: r.recPrice, recPerMwh: r.recPerMwh, carryRecU: r.carryRecU, carryInU: r.carryIn, carry: r.carry }; });
+  await Store.set(key, { app, from: ym, to: ym, auto: true, status: issues.length ? "pending" : "ok", issues, plants, totals: R.totals, fee: R.fee, vat: R.vat, billTotal: R.billTotal, recPrices: R.recPrices, contract: R.base.price, savedAt: new Date().toISOString() });
+  // 뒤 달(청구 전)은 이월이 바뀌므로 다시
+  if (!noChain) for (const s of recSettlements(app).filter(x => x.auto && x.from > ym && !recFrozen(x))) await recAutoSettle(app, s.from, true);
+  return { status: issues.length ? "pending" : "ok", issues };
+}
+// 계산 못 한(pending) 달을 다시 계산. 다시 계산한 달 수
+async function recRefreshPending() {
+  if (typeof Store === "undefined") return 0;
+  const list = recAllSettlements().filter(s => s.auto && s.status === "pending" && !recFrozen(s)).sort((a, b) => a.from.localeCompare(b.from));
+  let n = 0;
+  for (const s of list) { const cur = Store.get(s.key, null); if (cur && cur.status === "pending") { await recAutoSettle(s.app, s.from); n++; } }
+  return n;
+}
+// 오차정산서 "추가 정산분 (자동)" 후보: 계산 끝난(ok) · 청구 전 또는 이 달에 넣은 것
+function recTrueUpCandidates(app, month) {
+  return recSettlements(app).filter(s => s.status !== "pending" && s.to <= month && !s.billedIn && (!s.tuIn || s.tuIn === month) && s.totals && (s.totals.amount || s.fee));
+}
+const recPer = s => s.from === s.to ? `${Number(s.from.slice(4))}월` : `${Number(s.from.slice(4))}~${Number(s.to.slice(4))}월`;
+// 발전사업자 정산서 차감 항목: 이 달(genIn) 로 청구한 REC 정산 중 그 발전소 몫
+function recGenItems(plant, month) {
+  if (typeof Store === "undefined" || !month) return [];
+  const n = REC.norm(plant), out = [];
+  recAllSettlements().filter(s => s.genIn === month).forEach(s => { const p = s.plants && s.plants[n]; if (p && p.amount) out.push({ label: `${s.from.slice(2, 4)}년 ${recPer(s)} REC 초과정산`, amount: p.amount, recKey: s.key }); });
+  return out;
 }
 
-function recHistoryHtml() {
-  const sets = recAllSettlements().sort((a, b) => b.to.localeCompare(a.to));
-  if (!sets.length) return `<div class="empty">없음</div>`;
+/* ---------- 월별 청구 현황 ---------- */
+function recStatusOf(s) {
   const won = n => Math.round(n || 0).toLocaleString();
-  const vatOf = s => s.vat || { amount: REC.halfUp(s.totals.amount, 10), fee: REC.halfUp(s.fee || 0, 10) }; // 예전 확정 기록
-  const billSt = s => s.billedIn ? `<span class="tag ok">${ymLab(s.billedIn)} 가정산서 청구됨</span>` : s.billTo ? `<span class="tag">${ymLab(s.billTo)} 가정산서 청구 예정</span>` : "";
-  const def = ymAdd(todayYmd().replace(/-/g, "").slice(0, 6), -1); // 이번 달에 발행하는 가정산서 = 전월분
-  return `<div class="rec-bill-pick"><label>청구할 가정산서</label><input type="month" id="recBillTo" value="${def.slice(0, 4)}-${def.slice(4)}">
-      <button class="btn accent" id="recBillSet">선택 항목 청구</button><button class="btn secondary" id="recBillClear">청구 해제</button><span id="recBillMsg" class="status warn" style="background:none"></span></div>
-    <div class="table-wrap"><table class="grid rec-table"><tr><th></th><th>전기사용자</th><th>기간</th><th>REC</th><th>매매금액</th><th>정산 MWh</th><th>거래수수료</th><th>부가세</th><th>청구 계</th><th>이월 REC</th><th>청구</th><th>확정일</th><th></th></tr>
-    ${sets.map(s => { const v = vatOf(s); return `<tr><td><input type="checkbox" class="rec-pick" data-k="${rEscR(s.key)}"${s.billedIn ? " disabled" : ""}></td><td>${rEscR(recCustName(s.app))}</td><td>${ymLab(s.from)} ~ ${ymLab(s.to)}</td><td class="num">${s.totals.recQty}</td><td class="num">${won(s.totals.amount)}</td>
-      <td class="num">${recFmt(s.totals.eligibleU)}</td><td class="num">${won(s.fee)}</td><td class="num">${won(v.amount + v.fee)}</td><td class="num"><b>${won(s.totals.amount + (s.fee || 0) + v.amount + v.fee)}</b></td><td class="num">${recFmt(s.totals.carryRecU)}</td><td>${billSt(s)}</td><td>${String(s.savedAt || "").slice(0, 10)}</td>
-      <td><button class="btn secondary rec-del" data-k="${rEscR(s.key)}"${s.billedIn ? " disabled" : ""}>취소</button></td></tr>`; }).join("")}</table></div>`;
+  const cust = (() => {
+    if (s.status === "pending") return `<span class="tag bad">계산 불가</span>`;
+    if (!(s.totals.amount || s.fee)) return `<span class="perf-sub">정산 REC 없음 (이월)</span>`;
+    if (s.billedIn) { const b = Store.get(`bill:${s.billedIn}:${s.app}`, null); return `<span class="tag ok">${ymLab(s.billedIn)} 가정산서 청구</span>${b && b.paidAt ? ` <span class="tag ok">수령 ${rEscR(b.paidAt)}</span>` : ""}`; }
+    if (!s.tuIn) return `<span class="tag warn">청구 필요</span>`;
+    const c = Store.get(`carry:${ymAdd(s.tuIn, 1)}:${s.app}`, null), issued = c && (c.recKeys || []).includes(s.key);
+    const nb = Store.get(`bill:${ymAdd(s.tuIn, 1)}:${s.app}`, null);
+    if (!issued) return `<span class="tag">${ymLab(s.tuIn)} 오차정산서 반영 (발행 전)</span>`;
+    if (!nb) return `<span class="tag">${ymLab(s.tuIn)} 오차정산서 발행</span> <span class="perf-sub">${ymLab(ymAdd(s.tuIn, 1))} 가정산서 발행 전</span>`;
+    return `<span class="tag ok">${ymLab(ymAdd(s.tuIn, 1))} 가정산서 청구</span>${nb.paidAt ? ` <span class="tag ok">수령 ${rEscR(nb.paidAt)}</span>` : ` <span class="perf-sub">미수령</span>`}`;
+  })();
+  const gen = (() => {
+    if (!s.genIn) return "-";
+    const g = Store.get(`genpay:${s.genIn}`, null), names = Object.values(s.plants || {}).filter(p => p.amount).map(p => p.name);
+    const done = g && g.plants && names.length && names.every(n => Object.keys(g.plants).some(k => REC.norm(k) === REC.norm(n) && ((g.plants[k].adj || {}).extras || []).some(x => x.recKey === s.key)));
+    return done ? `<span class="tag ok">${ymLab(s.genIn)} 차감 반영</span>` : `<span class="tag warn">${ymLab(s.genIn)} 발전대금 계산 필요</span>`;
+  })();
+  return { cust, gen, todo: s.status !== "pending" && (s.totals.amount || s.fee) && !s.billedIn && !s.tuIn };
 }
-// 확정 이력에서 고른 REC 정산을 그 달 가정산서에 청구하도록 지정 (billTo). 가정산서 계산 때 자동으로 들어가고, 발행하면 billedIn 으로 바뀐다
-async function recSetBillTo(clear) {
-  const msg = document.getElementById("recBillMsg"), keys = [...document.querySelectorAll(".rec-pick:checked")].map(i => i.dataset.k);
-  if (!keys.length) { msg.textContent = "청구할 정산을 체크하세요."; return; }
-  const ym = (document.getElementById("recBillTo").value || "").replace("-", "");
-  if (!clear && !/^\d{6}$/.test(ym)) { msg.textContent = "가정산서 월을 고르세요."; return; }
-  const pairs = keys.map(k => { const s = Object.assign({}, Store.get(k, {})); if (clear) delete s.billTo; else s.billTo = ym; return [k, s]; });
-  if ((await Store.setMany(pairs)) === "denied") return;
-  const issued = clear ? [] : [...new Set(pairs.map(([, s]) => s.app))].filter(a => Store.get(`bill:${ym}:${a}`, null));
-  recState.msg = clear ? `청구 해제 ${keys.length}건` : `${ymLab(ym)} 가정산서에 청구 ${keys.length}건` + (issued.length ? ` — ${issued.map(recCustName).join(", ")} 가정산서가 이미 발행되어 있어 다시 계산·발행해야 반영됩니다.` : "");
-  renderRecPage();
+function recStatusHtml() {
+  const sets = recAllSettlements();
+  const years = [...new Set(sets.map(s => Number(s.to.slice(0, 4))).concat([Number(todayYmd().slice(0, 4))]))].sort();
+  const y = recState.year && years.includes(recState.year) ? recState.year : years[years.length - 1];
+  const list = sets.filter(s => s.to.startsWith(String(y))).sort((a, b) => recCustName(a.app).localeCompare(recCustName(b.app)) || a.from.localeCompare(b.from));
+  const won = n => Math.round(n || 0).toLocaleString();
+  const todo = sets.filter(s => recStatusOf(s).todo), pend = sets.filter(s => s.status === "pending");
+  const sum = todo.reduce((t, s) => t + s.totals.amount + (s.fee || 0), 0);
+  const head = `<div class="rec-todo">${todo.length ? `<span class="tag warn">청구 필요 ${todo.length}건 · ${won(sum)} 원</span> ${todo.map(s => `${rEscR(recCustName(s.app))} ${ymLab(s.from)}`).join(", ")}` : `<span class="tag ok">청구할 REC 없음</span>`}
+    ${pend.length ? `<div class="notice bad" style="margin-top:8px">${pend.map(s => `<b>${rEscR(recCustName(s.app))} ${ymLab(s.from)}</b>: ${(s.issues || []).map(rEscR).join(" / ")}`).join("<br>")}</div>` : ""}</div>`;
+  return `${head}<div class="rec-years" style="margin-top:10px">${years.map(v => `<button class="btn ${v === y ? "accent" : "secondary"} rec-year" data-y="${v}">${v}</button>`).join("")}</div>
+    <div class="table-wrap"><table class="grid rec-table"><tr><th>전기사용자</th><th>발생월</th><th>REC</th><th>매매금액</th><th>수수료</th><th>이월 REC</th><th>전기사용자 청구 · 수령</th><th>발전사업자 정산서</th></tr>
+    ${list.length ? list.map(s => { const st = recStatusOf(s); return `<tr><td>${rEscR(recCustName(s.app))}</td><td>${s.from === s.to ? ymLab(s.from) : ymLab(s.from) + " ~ " + ymLab(s.to)}</td><td class="num">${s.totals.recQty}</td><td class="num">${won(s.totals.amount)}</td><td class="num">${won(s.fee)}</td><td class="num">${recFmt(s.totals.carryRecU, 3)}</td><td>${st.cust}</td><td>${st.gen}</td></tr>`; }).join("")
+      : `<tr><td colspan="8" class="empty">없음</td></tr>`}</table></div>`;
 }
