@@ -565,11 +565,11 @@ async function recContractAll(y, mo, btn) {
   if (!items.length) { alert(`${ymLab(ym)} 초과발전 REC가 있는 발전사업자가 없습니다.`); return; }
   btn.disabled = true; const t = btn.textContent;
   try {
-    const doc = new jspdf.jsPDF({ unit: "pt", format: "a4" }), miss = []; await registerKoreanFont(doc);
-    items.forEach(({ s, p }, i) => { if (i) doc.addPage();
+    const zip = new JSZip(), miss = [];
+    for (let i = 0; i < items.length; i++) { const { s, p } = items[i]; btn.textContent = `생성 중 ${i + 1}/${items.length}`;
       const D = recContractData(s, p), m = recContractMissing(D); if (m.length) miss.push(`${p.name}: ${m.join(", ")}`);
-      recContractDraw(doc, D); });
-    downloadBlob(doc.output("blob"), `공급인증서_매매계약서_${ym}_${items.length}건.pdf`);
+      zip.file(recContractName(s, p), await recContractPdf(D)); }
+    downloadBlob(await zip.generateAsync({ type: "blob" }), `공급인증서_매매계약서_${ym}_${items.length}건.zip`);
     if (miss.length) alert("빈칸으로 만든 항목 (계약관리에서 등록):\n" + miss.join("\n"));
   } catch (e) { alert("오류: " + e.message); }
   btn.disabled = false; btn.textContent = t;
