@@ -35,7 +35,6 @@ function checkAuth(){
   }
   document.getElementById("loginGate").style.display = authed ? "none" : "flex";
   document.getElementById("appRoot").style.display = authed ? "block" : "none";
-  const tb = document.getElementById("testerBanner"); if (tb) tb.style.display = authed && isTester() ? "" : "none";
   return authed;
 }
 

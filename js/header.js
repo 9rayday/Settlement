@@ -132,7 +132,8 @@ function initZoom() {
 function initHeader() {
   initZoom();
   let name = ""; try { name = sessionStorage.getItem(USER_KEY) || ""; } catch (e) { /* 무시 */ }
-  document.getElementById("hdrUser").textContent = name ? `${name}님 · ${userRole()}` : "";
+  const hu = document.getElementById("hdrUser"); hu.textContent = name ? `${name}님 · ` : "";
+  if (name) { const r = document.createElement("span"); r.textContent = userRole(); if (isTester()) { r.className = "role-tester"; r.title = "테스트 모드 · 저장·발송되지 않습니다 (새로고침하면 사라짐)"; } hu.appendChild(r); }
   if (TEST_TODAY) { const t = document.getElementById("testToday"); t.hidden = false; t.textContent = `테스트 날짜 ${TEST_TODAY}`; }
   document.getElementById("logoutBtn").addEventListener("click", () => logout());
   const bell = document.getElementById("bellBtn"), panel = document.getElementById("bellPanel");
