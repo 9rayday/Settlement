@@ -616,7 +616,12 @@ td.empty{ text-align:center; }
 .rec-actions{ display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:12px; }
 .rec-actions .rec-smp{ font-size:12.5px; color:var(--sub); margin-left:auto; }
 .rec-up{ cursor:pointer; }
-.rec-years{ display:flex; gap:6px; margin-bottom:10px; }
+.rec-years{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:10px; }
+.rec-mons{ display:inline-flex; flex-wrap:wrap; gap:4px; margin-left:10px; }
+.rec-mons .btn{ padding:5px 9px; min-width:0; font-size:12.5px; }
+.rec-mons .btn.secondary:not(.has){ color:#B0B6C0; }
+a.rec-cust, a.rec-gen{ color:inherit; text-decoration:none; cursor:pointer; }
+a.rec-cust b, a.rec-gen b{ color:var(--navy); text-decoration:underline; text-underline-offset:2px; }
 .dash-tabs{ display:inline-flex; margin-left:14px; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
 .dash-tabs button{ border:0; background:#fff; padding:6px 14px; font:inherit; font-size:13px; cursor:pointer; color:var(--sub); }
 .dash-tabs button.on{ background:var(--navy); color:#fff; }
