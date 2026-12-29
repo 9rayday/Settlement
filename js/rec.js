@@ -425,14 +425,14 @@ function recStatusHtml() {
   const sets = recAllSettlements();
   const years = [...new Set(sets.map(s => Number(s.to.slice(0, 4))).concat([Number(todayYmd().slice(0, 4))]))].sort();
   const y = recState.year && years.includes(recState.year) ? recState.year : years[years.length - 1];
-  const list = sets.filter(s => s.to.startsWith(String(y))).sort((a, b) => recCustName(a.app).localeCompare(recCustName(b.app)) || a.from.localeCompare(b.from));
+  const list = sets.filter(s => s.to.startsWith(String(y))).sort((a, b) => a.from.localeCompare(b.from) || recCustName(a.app).localeCompare(recCustName(b.app)));
   const won = n => Math.round(n || 0).toLocaleString();
   const todo = sets.filter(s => recStatusOf(s).todo), pend = sets.filter(s => s.status === "pending");
   const sum = todo.reduce((t, s) => t + s.totals.amount + (s.fee || 0), 0);
   const head = `<div class="rec-todo">${todo.length ? `<span class="tag warn">청구 필요 ${todo.length}건 · ${won(sum)} 원</span> ${todo.map(s => `${rEscR(recCustName(s.app))} ${ymLab(s.from)}`).join(", ")}` : `<span class="tag ok">청구할 REC 없음</span>`}
     ${pend.length ? `<div class="notice bad" style="margin-top:8px">${pend.map(s => `<b>${rEscR(recCustName(s.app))} ${ymLab(s.from)}</b>: ${(s.issues || []).map(rEscR).join(" / ")}`).join("<br>")}</div>` : ""}</div>`;
   return `${head}<div class="rec-years" style="margin-top:10px">${years.map(v => `<button class="btn ${v === y ? "accent" : "secondary"} rec-year" data-y="${v}">${v}</button>`).join("")}</div>
-    <div class="table-wrap"><table class="grid rec-table"><tr><th>전기사용자</th><th>발생월</th><th>REC</th><th>매매금액</th><th>수수료</th><th>이월 REC</th><th>전기사용자 청구 · 수령</th><th>발전사업자 정산서</th></tr>
-    ${list.length ? list.map(s => { const st = recStatusOf(s); return `<tr><td>${rEscR(recCustName(s.app))}</td><td>${s.from === s.to ? ymLab(s.from) : ymLab(s.from) + " ~ " + ymLab(s.to)}</td><td class="num">${s.totals.recQty}</td><td class="num">${won(s.totals.amount)}</td><td class="num">${won(s.fee)}</td><td class="num">${recFmt(s.totals.carryRecU, 3)}</td><td>${st.cust}</td><td>${st.gen}</td></tr>`; }).join("")
+    <div class="table-wrap"><table class="grid rec-table"><tr><th>발생월</th><th>전기사용자</th><th>REC</th><th>매매금액</th><th>수수료</th><th>이월 REC</th><th>전기사용자 청구</th><th>발전사업자 지급</th></tr>
+    ${list.length ? list.map(s => { const st = recStatusOf(s); return `<tr><td>${s.from === s.to ? ymLab(s.from) : ymLab(s.from) + " ~ " + ymLab(s.to)}</td><td>${rEscR(recCustName(s.app))}</td><td class="num">${s.totals.recQty}</td><td class="num">${won(s.totals.amount)}</td><td class="num">${won(s.fee)}</td><td class="num">${recFmt(s.totals.carryRecU, 3)}</td><td>${st.cust}</td><td>${st.gen}</td></tr>`; }).join("")
       : `<tr><td colspan="8" class="empty">없음</td></tr>`}</table></div>`;
 }
