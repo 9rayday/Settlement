@@ -141,6 +141,7 @@ function fillBillCfg(app, month) {
 function trueUpFormHtml() {
   return `<div class="card"><h2>비교 기준 가정산서</h2><div id="pvSource" class="hint" style="margin:0 0 8px"></div>
       <div class="adj-grid">${numField("공급량 (kWh)", "pv_supply")}${numField("전력량요금 (원)", "pv_energy")}${numField("송배전용 전기설비 이용요금 (원)", "pv_net")}${numField("거래수수료 (원)", "pv_fee")}</div></div>
+    <div class="card"><h2>${ML(0)}초과발전량 REC</h2><div id="tuRecList"></div><span id="tuRecStatus" class="status warn" style="background:none;padding-left:0"></span></div>
     <div class="card"><h2>${ML(0)}확정 망이용요금 (한전 청구서, 발전소별)</h2>
       <div class="adj-grid" id="netConfGrid"></div></div>
     <div class="card"><h2>${ML(0)}확정 부가정산금 (다음 달 반영)</h2>
@@ -151,10 +152,8 @@ function trueUpFormHtml() {
         ${fieldHtml("특이사항", `<input id="tu_note">`)}</div></div>
     <div class="card"><h2>추가 정산분 (수기)</h2>
       <div class="adj-grid">
-        ${fieldHtml("항목명", `<input id="ex_label" placeholder="예: 3월 추가 정산분">`)}${numField("추가 정산분 (과세)", "ex_taxable", 0)}${numField("추가 정산분 (비과세)", "ex_exempt", 0)}</div></div>
-    <div class="card"><h2>추가 정산분 (자동)</h2>
-      <div id="tuRecList"></div>
-      <div class="row tu-btns"><button class="btn secondary" id="tuRecApply">REC 청구 반영</button><button class="btn accent" id="calcBtn">오차정산 계산</button><span id="tuRecStatus" class="status warn" style="background:none"></span></div></div>`;
+        ${fieldHtml("항목명", `<input id="ex_label" placeholder="예: 3월 추가 정산분">`)}${numField("추가 정산분 (과세)", "ex_taxable", 0)}${numField("추가 정산분 (비과세)", "ex_exempt", 0)}</div>
+      <div class="row tu-btns"><button class="btn accent" id="calcBtn">오차정산 계산</button></div></div>`;
 }
 
 function renderBillingBody() {
@@ -266,8 +265,8 @@ function readBillExtras() {
 }
 const billRecKeys = () => Array.from(new Set(Array.from(document.querySelectorAll("#bxRows .bx-row[data-rec]")).map(r => r.dataset.rec)));
 
-/* ---------- 초과발전량 REC 청구 (오차정산서 "추가 정산분 (자동)") ----------
- * 자동 정산된 REC(js/rec.js recAutoSettle) 중 청구 전인 것을 체크 → [REC 청구 반영]
+/* ---------- 초과발전량 REC 청구 (오차정산서 "초과발전량 REC" 카드) ----------
+ * 그룹을 고르면 그 달 REC 자동 정산(js/rec.js recAutoSettle) → 청구할 달을 체크 → [오차정산 계산] 때 REC 관리에 청구 기록(tuMarkRec)
  *   전기사용자: 오차정산서 정정(B)에 "N월 REC 정산 · N월 REC 수수료" 과세 줄 → 차이가 다음 달 가정산서 전월 차액(과세)으로
  *   발전사업자: 따로 발전대금 화면 "추가 정산분 (자동)"에서 [REC 반영] (js/invoice.js genRecApply) */
 const REC_NOTE = "초과발전량 REC 엑셀 파일 참조";
@@ -283,12 +282,11 @@ function renderTuRec(app, month) {
   host.innerHTML = (pend.length ? `<div class="notice bad" style="margin-bottom:8px">${pend.map(s => `${monthLabel(s.from)}: ${(s.issues || []).map(esc).join(" / ")}`).join("<br>")}</div>` : "")
     + (cands.length ? cands.map(s => `<label class="tu-rec"><input type="checkbox" class="tu-rec-chk" value="${esc(s.key)}"${keys.includes(s.key) ? " checked" : ""}>
         <span>${recPer(s)} REC 정산 <b>${won(s.totals.amount)}</b></span><span>${recPer(s)} REC 수수료 <b>${won(s.fee || 0)}</b></span><span class="perf-sub">${s.totals.recQty} REC${s.from.slice(0, 4) !== month.slice(0, 4) ? " · " + s.from.slice(0, 4) + "년" : ""}</span></label>`).join("")
-      : `<div class="perf-sub">청구할 초과발전량 REC 없음</div>`);
-  $("tuRecApply").disabled = !cands.length;
+      : `<div class="perf-sub">초과발전량 REC 없음</div>`);
+  host.querySelectorAll(".tu-rec-chk").forEach(i => i.onchange = () => { billState.tuRecKeys = Array.from(host.querySelectorAll(".tu-rec-chk:checked")).map(x => x.value); });
 }
-async function applyTuRec() {
-  const app = $("groupSel").value, month = billState.kpx.groups[app].month;
-  const keys = Array.from(document.querySelectorAll(".tu-rec-chk:checked")).map(i => i.value);
+// 오차정산 계산 때: 체크한 REC 를 이 달 오차정산서 청구로 기록 (REC 관리 · 청구 현황), 체크 해제한 것은 기록 삭제
+async function tuMarkRec(app, month, keys) {
   const marks = [];
   recTrueUpCandidates(app, month).forEach(s => {
     const cur = Store.get(s.key, null); if (!cur) return;
@@ -296,10 +294,7 @@ async function applyTuRec() {
     if (!keys.includes(s.key) && cur.tuIn === month) { const c = Object.assign({}, cur); delete c.tuIn; marks.push([s.key, c]); }
   });
   if (marks.length && (await Store.setMany(marks)) === "denied") return;
-  billState.tuRecKeys = keys;
-  $("tuRecStatus").textContent = keys.length ? "반영됨" : "REC 청구 해제";
-  renderTuRec(app, month);
-  if (billState.result && billState.result.mode === "trueup") runTrueUp();
+  if ($("tuRecStatus") && marks.length) $("tuRecStatus").textContent = keys.length ? "REC 관리에 기록됨" : "REC 청구 해제";
 }
 // 오차정산서 계산 때: 그 달 초과발전량·REC 정산이 아직 없으면 만든다 (발행하면 확정 값으로 다시)
 async function tuEnsureRec(R, force) {
@@ -717,8 +712,15 @@ function fillTrueUpForm(app, month) {
   ["ex_taxable", "ex_exempt"].forEach(id => { $(id).onchange = () => { if (billState.result && billState.result.mode === "trueup") runTrueUp(); }; });
   // 추가 정산분 (자동): 발행한 오차정산서의 REC, 없으면 이 달로 반영해 둔 REC
   billState.tuRecKeys = saved && saved.recKeys ? saved.recKeys.slice() : (typeof recTrueUpCandidates === "function" ? recTrueUpCandidates(app, month).filter(s => s.tuIn === month).map(s => s.key) : []);
-  $("tuRecApply").onclick = applyTuRec; $("tuRecStatus").textContent = "";
+  $("tuRecStatus").textContent = "";
   renderTuRec(app, month);
+  // 그룹을 고르면 그 달 초과발전량 REC 를 바로 계산 (SMP·가중치가 없으면 안내)
+  if (typeof recAutoSettle === "function" && custByApp(app)) {
+    $("tuRecStatus").textContent = "초과발전량 REC 계산 중…";
+    tuEnsureRec({ app, month, rates: ratesFor(month).rates })
+      .then(() => { if ($("groupSel") && $("groupSel").value === app) { $("tuRecStatus").textContent = ""; renderTuRec(app, month); } })
+      .catch(e => { console.warn("[rec]", e); $("tuRecStatus").textContent = ""; });
+  }
 }
 
 function readProvisional(month, app) {
@@ -793,7 +795,8 @@ function runTrueUp() {
     else setVal("pd_exempt", exE);
     billState.result = { mode: "trueup", preview: P.preview, err: err.slice(), app: P.app, month: P.g.month, customer: P.customer, rates: P.rates, loss: P.loss, days: P.days, monthly: P.monthly, match, conf, prov, diff, warn, netOverride, ctx: R_CTX };
     renderTrueUpResult();
-    if (!P.preview) tuEnsureRec(billState.result).catch(e => console.warn("[rec]", e)); // 그 달 초과발전량 REC 자동 정산
+    if (!P.preview) { const R = billState.result, keys = (billState.tuRecKeys || []).slice(); // 그 달 REC 정산 확인 → 체크한 REC 를 청구로 기록
+      tuEnsureRec(R).then(() => tuMarkRec(R.app, R.month, keys)).catch(e => console.warn("[rec]", e)); }
   } catch (e) { out.innerHTML = `<div class="notice bad">계산 오류: ${esc(e.message)}</div>`; }
 }
 
