@@ -7,7 +7,7 @@
  *   오차정산서(N월) 수정 → N+1월 가정산서의 전월 확정 부가정산금·차액
  *   발전사업자 정산서 수정 → 그 달 발전대금 기록(정산 대시보드)
  */
-const arcState = { kind: "cust", year: null, open: null, edit: null, flash: null }; // flash: 저장 후 한 번 보여 줄 안내
+const arcState = { kind: "cust", q: { cust: "", gen: "" }, year: null, open: null, edit: null, flash: null }; // flash: 저장 후 한 번 보여 줄 안내
 
 const arcYm = (y, i) => `${y}${String(i + 1).padStart(2, "0")}`;
 const arcWon = n => n == null || isNaN(n) ? "-" : Math.round(n).toLocaleString() + " 원";
@@ -41,7 +41,8 @@ function renderArchivePage() {
   const years = arcYears();
   if (!arcState.year || !years.includes(arcState.year)) arcState.year = years[years.length - 1];
   const y = arcState.year, kind = arcState.kind;
-  const rows = arcRows(kind, y), pk = kind === "cust" ? "arcCust" : "arcGen", pg = pageSlice(pk, rows);
+  const q = (arcState.q[kind] || "").trim().toLowerCase().replace(/\s+/g, "");
+  const rows = arcRows(kind, y).filter(r => !q || (r.name + " " + (r.sub || "")).toLowerCase().replace(/\s+/g, "").includes(q)), pk = kind === "cust" ? "arcCust" : "arcGen", pg = pageSlice(pk, rows);
   const chip = (doc, key, ym, label, title, on) => `<button type="button" class="arc-chip ${doc}${on ? " on" : ""}${arcState.open && arcState.open.doc === doc && arcState.open.key === key && arcState.open.month === ym ? " active" : ""}" data-doc="${doc}" data-key="${rEsc(key)}" data-m="${ym}" title="${rEsc(title)}">${label}</button>`;
   const cells = r => r.m.map((c, i) => {
     const ym = arcYm(y, i);
@@ -49,14 +50,18 @@ function renderArchivePage() {
     return `<td class="arc-cell">${c.gen ? chip("gen", r.key, ym, "정", `정산서 · 지급액 ${arcWon(c.gen.payment)}`, true) : '<span class="arc-none">·</span>'}</td>`;
   }).join("");
   host.innerHTML = `<div class="card"><div class="reg-head"><h2>정산서 보관함</h2>
-      <div class="row"><div class="seg arc-kind">${[["cust", "전기사용자"], ["gen", "발전사업자"]].map(([k, l]) => `<button type="button" data-k="${k}"${k === kind ? ' class="active"' : ""}>${l}</button>`).join("")}</div>
+      <div class="row"><input type="search" id="arcQ" class="reg-search perf-search" placeholder=" " title="${kind === "cust" ? "전기사용자·신청번호" : "발전소·신청번호"}로 검색" value="${rEsc(arcState.q[kind] || "")}"><div class="seg arc-kind">${[["cust", "전기사용자"], ["gen", "발전사업자"]].map(([k, l]) => `<button type="button" data-k="${k}"${k === kind ? ' class="active"' : ""}>${l}</button>`).join("")}</div>
         <button type="button" class="btn secondary" id="arcPrev"${years.indexOf(y) <= 0 ? " disabled" : ""}>‹</button><b class="arc-year">${y}년</b><button type="button" class="btn secondary" id="arcNext"${years.indexOf(y) >= years.length - 1 ? " disabled" : ""}>›</button></div></div>
-      <div class="grid-wrap"><table class="grid arc-table"><colgroup><col class="arc-col-name">${"<col>".repeat(12)}</colgroup><tr><th>${kind === "cust" ? "전기사용자" : "발전소"}</th>${Array.from({ length: 12 }, (_, i) => `<th>${i + 1}월</th>`).join("")}</tr>
+      <div class="grid-wrap arc-wrap"><table class="grid arc-table"><colgroup><col class="arc-col-name">${"<col>".repeat(12)}</colgroup><tr><th>${kind === "cust" ? "전기사용자" : "발전소"}</th>${Array.from({ length: 12 }, (_, i) => `<th>${i + 1}월</th>`).join("")}</tr>
         ${pg.items.length ? pg.items.map(r => `<tr><td class="arc-name"><b>${rEsc(r.name)}</b>${r.sub && r.sub !== r.name ? `<div class="perf-sub">${rEsc(r.sub)}</div>` : ""}</td>${cells(r)}</tr>`).join("")
-          : `<tr><td colspan="13" class="empty">${y}년에 발행한 정산서가 없습니다.</td></tr>`}</table></div>
+          : `<tr><td colspan="13" class="empty">${q ? "검색 결과가 없습니다." : y + "년에 발행한 정산서가 없습니다."}</td></tr>`}</table></div>
       ${pagerHtml(pk, pg.page, pg.pages)}</div>
     <div id="arcViewer"></div>`;
   bindPager(host, renderArchivePage);
+  { const el = document.getElementById("arcQ"); let comp = false;
+    const apply = () => { arcState.q[kind] = el.value; regState.pages[pk] = 1; renderArchivePage(); const n = document.getElementById("arcQ"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
+    el.addEventListener("compositionstart", () => { comp = true; }); el.addEventListener("compositionend", () => { comp = false; apply(); });
+    el.oninput = e => { if (comp || e.isComposing) return; apply(); }; }
   host.querySelectorAll(".arc-kind button").forEach(b => b.onclick = () => { arcState.kind = b.dataset.k; arcState.open = null; arcState.edit = null; renderArchivePage(); });
   const go = async d => { const i = years.indexOf(y) + d; if (i < 0 || i >= years.length) return; arcState.year = years[i]; arcState.open = null; await Store.ensureYear(arcState.year); renderArchivePage(); };
   document.getElementById("arcPrev").onclick = () => go(-1);

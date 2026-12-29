@@ -707,6 +707,8 @@ td.empty{ text-align:center; }
 .seg button{ border:none; background:#fff; padding:6px 14px; cursor:pointer; font-size:13px; color:var(--sub); }
 .seg button + button{ border-left:1px solid var(--line); }
 .seg button.active{ background:var(--navy); color:#fff; font-weight:600; }
+.grid-wrap.arc-wrap{ max-height:66vh; }
+.grid-wrap.arc-wrap table.grid th{ z-index:2; top:-1px; box-shadow:0 1px 0 var(--line); }
 .arc-year{ min-width:64px; text-align:center; font-size:15px; }
 table.grid.arc-table{ table-layout:fixed; width:100%; min-width:1000px; } /* 1~12월 열 너비 균등 */
 table.grid.arc-table col.arc-col-name{ width:200px; }
